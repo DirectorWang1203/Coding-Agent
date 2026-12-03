@@ -12,30 +12,29 @@ const get_weather_desc = {
             properties: {
                 longitude: { type: "string", description: "要查询天气城市的经度。" },
                 latitude: { type: "string", description: "要查询天气城市的纬度。" },
-                forecast_days: { type: "string", description: "1代表今天，2代表今天+明天，以此类推。" }
+                days: { type: "string", description: "预报天数，支持1-10天，默认返回7天，1为今天，以此类推。" }
             },
-            required: ["longitude", "latitude", "forecast_days"]
+            required: ["longitude", "latitude", "days"]
         }
     }
 };
 
 //获取天气预报的工具
-async function get_weather({latitude, longitude, forecast_days}) {
-    const url = 'https://api.open-meteo.com/v1/forecast';
+async function get_weather({latitude, longitude, days}) {
+    const url = `https://${process.env.HEFENG_HOST}/weather/v1/daily/${latitude}/${longitude}`;
 
     const response = await axios.get(url, {
+        headers: {
+            'X-QW-Api-Key': process.env.HEFENG_TOKEN
+        },
         params: {
-            latitude: latitude,
-            longitude: longitude,
-            // 获取日维度的最高温、最低温、天气代码等
-            daily: 'weather_code,temperature_2m_max,temperature_2m_min',
-            timezone: 'Asia/Shanghai', // 确保时区正确，避免跨天错乱
-            forecast_days: forecast_days // 1代表今天，2代表今天+明天
+            days: days, // 预报天数，支持 1-10 天，默认返回 7 天
+            localTime: true, // 显示当前时间
+            lang: 'zh' // 语言
         }
     });
 
-    // 解析数据
-    return response.data.daily;
+    return JSON.stringify(response.data);
 }
 
 export {get_weather_desc, get_weather};

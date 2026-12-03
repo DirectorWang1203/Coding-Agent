@@ -28,8 +28,6 @@ const get_longlat = async function({cityName}) {
         }
     })
 
-    console.log('经纬度工具返回：', response.data)
-
     if (response.data && response.data.results?.length > 0) {
         return JSON.stringify(response.data);
     } else {

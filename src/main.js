@@ -9,10 +9,10 @@ const host = new OpenAI({
 let block = true;
 let runblock = 1;
 
-const question = "我明天到大后天想去杭州旅游，帮我规划一下行程";
+const question = "帮我查一下src里面有哪些文件";
 
 const messages = [
-    // { role: "system" , content: "" },
+    { role: "system" , content: "工作目录固定为C:\\Users\\13252\\Desktop\\firefly\\Coding Agent\\workspace，如要检查其他文件目录，务必携带C:\\Users\\13252\\Desktop\\firefly\\Coding Agent\\workspace作为前缀。" },
     { role: "user", content: question }
 ]
 

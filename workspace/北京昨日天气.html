@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>北京天气 - 昨日回顾与未来预报（2026年12月6日-9日）</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 30px 20px;
+        }
+        .container {
+            max-width: 560px;
+            width: 100%;
+        }
+        .weather-card {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 24px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 35px 40px;
+            width: 100%;
+            text-align: center;
+            margin-bottom: 25px;
+        }
+        .city {
+            font-size: 30px;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 8px;
+        }
+        .date {
+            font-size: 15px;
+            color: #888;
+            margin-bottom: 22px;
+        }
+        .badge {
+            display: inline-block;
+            font-size: 12px;
+            padding: 3px 12px;
+            border-radius: 20px;
+            margin-bottom: 12px;
+            font-weight: bold;
+        }
+        .badge-past { background: #eef1f8; color: #667eea; }
+        .badge-future { background: #e8f8f2; color: #16a085; }
+        .weather-icon {
+            font-size: 64px;
+            margin-bottom: 14px;
+        }
+        .temp-main {
+            font-size: 18px;
+            color: #555;
+            margin-bottom: 22px;
+        }
+        .stats {
+            display: flex;
+            justify-content: space-around;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .stat-item {
+            background: #f5f7fa;
+            border-radius: 16px;
+            padding: 16px 12px;
+            flex: 1;
+            min-width: 110px;
+        }
+        .stat-label {
+            font-size: 13px;
+            color: #999;
+            margin-bottom: 6px;
+        }
+        .stat-value {
+            font-size: 23px;
+            font-weight: bold;
+        }
+        .high { color: #e74c3c; }
+        .low { color: #3498db; }
+        .rain { color: #16a085; }
+        .detail-list {
+            margin-top: 18px;
+            text-align: left;
+            font-size: 13px;
+            color: #666;
+            background: #f5f7fa;
+            border-radius: 12px;
+            padding: 14px 18px;
+            line-height: 1.9;
+        }
+        .detail-list b { color: #444; }
+        .tip {
+            margin-top: 20px;
+            padding: 14px;
+            background: #fff8e6;
+            border-radius: 12px;
+            font-size: 13px;
+            color: #a07800;
+            line-height: 1.7;
+            text-align: left;
+        }
+        .footer {
+            margin-top: 18px;
+            font-size: 12px;
+            color: #bbb;
+        }
+        .page-footer {
+            text-align: center;
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.75);
+            padding-bottom: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 昨日天气回顾：2026年12月6日 -->
+        <div class="weather-card">
+            <span class="badge badge-past">昨日回顾</span>
+            <div class="city">📍 北京</div>
+            <div class="date">2026年12月6日（星期日）· 昨日天气回顾</div>
+            <div class="weather-icon">🌨️</div>
+            <div class="temp-main">寒冷有降水，注意保暖防滑</div>
+            <div class="stats">
+                <div class="stat-item">
+                    <div class="stat-label">最高气温</div>
+                    <div class="stat-value high">4.3°C</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">最低气温</div>
+                    <div class="stat-value low">-1.3°C</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">降水量</div>
+                    <div class="stat-value rain">8.9 mm</div>
+                </div>
+            </div>
+            <div class="detail-list">
+                <b>昼夜温差：</b>5.6 ℃，典型初冬天气<br>
+                <b>天气分析：</b>最低气温降至冰点以下，降水达小雨（雪）量级，可能以雨夹雪或雪的形式出现，部分时段路面或有结冰风险。
+            </div>
+            <div class="tip">
+                💡 温馨提示：昨日北京气温在冰点上下波动，且有明显降水（8.9毫米），可能伴随雨夹雪或降雪。穿衣建议羽绒服、厚外套；出行注意保暖和道路湿滑；健康方面注意预防感冒及呼吸道疾病。
+            </div>
+            <div class="footer">报告生成时间：2026-12-07 13:37 · 数据来源：历史天气查询接口</div>
+        </div>
+
+        <!-- 明日天气预报：2026年12月8日 -->
+        <div class="weather-card">
+            <span class="badge badge-future">明日预报</span>
+            <div class="city">📍 北京</div>
+            <div class="date">2026年12月8日（星期二）· 明日天气预报</div>
+            <div class="weather-icon">🌤️</div>
+            <div class="temp-main">晴间多云 · 全天冰冻模式，寒意加重</div>
+            <div class="stats">
+                <div class="stat-item">
+                    <div class="stat-label">最高气温</div>
+                    <div class="stat-value high">-0.4°C</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">最低气温</div>
+                    <div class="stat-value low">-4.5°C</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">降水量</div>
+                    <div class="stat-value rain">0 mm</div>
+                </div>
+            </div>
+            <div class="detail-list">
+                <b>平均气温：</b>-2.7 ℃ · <b>降水概率：</b>0%<br>
+                <b>白天：</b>晴间多云，-4.5 ~ -0.4 ℃，东北风 1 级（阵风 6.2 m/s），湿度 66%<br>
+                <b>夜间：</b>晴间多云，-5.2 ~ -2.3 ℃，南东南风 1 级（阵风 3.4 m/s），湿度 58%<br>
+                <b>紫外线：</b>2（弱） · <b>日出/日落：</b>07:22 / 16:49
+            </div>
+            <div class="tip">
+                💡 生活建议：全天最高气温也在冰点以下，比昨日明显偏冷。建议羽绒服、毛衣、围巾、手套全副武装；无降水、风力小，总体适宜出行，但此前降水残留路段仍可能结冰，注意防滑；天气干冷，注意补水保湿，预防感冒。
+            </div>
+            <div class="footer">数据更新时间：2026-12-07 14:53 · 数据来源：天气预报接口</div>
+        </div>
+
+        <!-- 后天天气预报：2026年12月9日 -->
+        <div class="weather-card">
+            <span class="badge badge-future">后天预报</span>
+            <div class="city">📍 北京</div>
+            <div class="date">2026年12月9日（星期三）· 后天天气预报</div>
+            <div class="weather-icon">⛅</div>
+            <div class="temp-main">白天晴间多云，夜间多云 · 气温进一步下降</div>
+            <div class="stats">
+                <div class="stat-item">
+                    <div class="stat-label">最高气温</div>
+                    <div class="stat-value high">-2.0°C</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">最低气温</div>
+                    <div class="stat-value low">-5.8°C</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">降水量</div>
+                    <div class="stat-value rain">0 mm</div>
+                </div>
+            </div>
+            <div class="detail-list">
+                <b>平均气温：</b>-4.1 ℃ · <b>降水概率：</b>白天 0%，夜间约 2%<br>
+                <b>白天：</b>晴间多云，-5.5 ~ -2.0 ℃，东南风 1 级（阵风 3.5 m/s），湿度 61%<br>
+                <b>夜间：</b>多云，-6.4 ~ -3.8 ℃，北风 0 级（近静风，阵风 2.6 m/s），湿度 73%<br>
+                <b>紫外线：</b>1（很弱） · <b>日出/日落：</b>07:23 / 16:49
+            </div>
+            <div class="tip">
+                💡 生活建议：全天"冰冻模式"，夜间可降至 -6 ℃ 以下，较明日进一步降温。建议羽绒服、厚毛衣、围巾、帽子、手套齐备，早晚出行重点防寒；背阴路段及此前降水残留处仍可能结冰，注意防滑；天气干冷，注意补水保湿，预防感冒及呼吸道疾病。
+            </div>
+            <div class="footer">数据更新时间：2026-12-07 14:54 · 数据来源：天气预报接口</div>
+        </div>
+
+        <div class="page-footer">数据来源：历史天气查询接口 + 天气预报接口 · 本页面仅供参考</div>
+    </div>
+</body>
+</html>

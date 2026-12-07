@@ -1,5 +1,5 @@
 // 读取文件路径
-import fs from "node:fs"
+import fs from "node:fs/promises"
 import path from "path"
 
 // 工具描述
@@ -71,29 +71,34 @@ const printTree = function(dirTree, prefix = "", isLast = true, name) {
 // 不要用项目目录测试！会遍历node_modules！要做修改！
 // 读取文件路径的函数
 const read_dir_ = async function({dirPath}) {
-    if(!fs.existsSync(dirPath)) {
-        throw Error("路径不存在！");
-    }
-    const stat = await fs.promises.lstat(dirPath);
-    const dirTree = {};
+    // if(!fs.existsSync(dirPath)) {
+    //     throw Error("路径不存在！");
+    // }
 
-    if(stat.isDirectory()) {
-        dirTree.type = 'directory';
-        dirTree.children = {};
-        const filePath = fs.readdirSync(dirPath);
-        // console.log(filePath);
+    try {
+        const stat = await fs.lstat(dirPath);
+        const dirTree = {};
 
-        for(let dir of filePath) {
-            dirTree.children[dir] = await read_dir_({dirPath: dirPath + '\\' + dir});
+        if(stat.isDirectory()) {
+            dirTree.type = 'directory';
+            dirTree.children = {};
+            const filePath = await fs.readdir(dirPath);
+            // console.log(filePath);
+
+            for(let dir of filePath) {
+                dirTree.children[dir] = await read_dir_({dirPath: dirPath + '\\' + dir});
+            }
+        } else {
+            return {
+                type: 'file',
+                size: stat.size
+            };
         }
-    } else {
-        return {
-            type: 'file',
-            size: stat.size
-        };
-    }
 
-    return dirTree;
+        return dirTree;
+    } catch(error) {
+        throw Error(error);
+    }
 }
 
 // 读取文件路径的工具 调用函数，转化JSON
@@ -101,13 +106,14 @@ const read_dir = async function({dirPath = "C:\\Users\\13252\\Desktop\\firefly\\
     // 不要信任模型传入的数据，必须做保护
     try {
         const response = await read_dir_({dirPath});
-        return printTree(response, "", true);
+        return JSON.stringify(response); // json格式化输出更容易被识别
+        // return printTree(response, "", true); // 结构化输出给人看，不是给模型看的，模型提取信息时会消耗更多的算力
     } catch(error) {
         return error.toString();
     }
 }
 
-const response = await read_dir({});
-console.log(response);
+// const response = await read_dir({});
+// console.log(response);
 
 export {read_dir_desc, read_dir};

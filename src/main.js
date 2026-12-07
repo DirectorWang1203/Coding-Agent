@@ -9,10 +9,12 @@ const host = new OpenAI({
 let block = true;
 let runblock = 1;
 
-const question = "帮我查一下src里面有哪些文件";
+const question = "生成一个炫酷一些的网页";
 
 const messages = [
-    { role: "system" , content: "工作目录固定为C:\\Users\\13252\\Desktop\\firefly\\Coding Agent\\workspace，如要检查其他文件目录，务必携带C:\\Users\\13252\\Desktop\\firefly\\Coding Agent\\workspace作为前缀。" },
+    { role: "system" , content: "工作目录固定为C:\\Users\\13252\\Desktop\\firefly\\Coding Agent\\workspace，如要检查其他文件目录，务必携带C:\\Users\\13252\\Desktop\\firefly\\Coding Agent\\workspace作为前缀。" +
+            "任务涉及到文件写入时，没有的文件可以调用写入工具自动创建，已经有的文件优先调用修改工具。" +
+            "在调用edit_file或write_file工具之前，务必确认已经调用过read_file工具。" },
     { role: "user", content: question }
 ]
 
@@ -55,7 +57,7 @@ while(block && runblock <= 5) {
     if(response.choices[0].finish_reason === "stop") {
         block = false;
         console.log("思考结束，回复用户：", response.choices[0].message.content);
-        // console.log(messages);
+        console.log(messages);
     }
 
     runblock++;

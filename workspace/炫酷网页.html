@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEBULA · 星际视界</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --c1: #00f0ff;
+    --c2: #a855f7;
+    --c3: #ff2d95;
+    --bg: #05060f;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: #e8eaf6;
+    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+    overflow-x: hidden;
+  }
+
+  /* ===== 粒子星空画布 ===== */
+  #stars {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  /* ===== 极光背景 ===== */
+  .aurora {
+    position: fixed;
+    inset: -20%;
+    z-index: 0;
+    pointer-events: none;
+    filter: blur(90px);
+    opacity: .55;
+  }
+  .aurora span {
+    position: absolute;
+    border-radius: 50%;
+    mix-blend-mode: screen;
+    animation: drift 18s ease-in-out infinite alternate;
+  }
+  .aurora span:nth-child(1) {
+    width: 55vw; height: 55vw; left: -10%; top: -10%;
+    background: radial-gradient(circle, #00f0ff55, transparent 70%);
+  }
+  .aurora span:nth-child(2) {
+    width: 50vw; height: 50vw; right: -10%; top: 20%;
+    background: radial-gradient(circle, #a855f755, transparent 70%);
+    animation-delay: -6s;
+  }
+  .aurora span:nth-child(3) {
+    width: 45vw; height: 45vw; left: 25%; bottom: -15%;
+    background: radial-gradient(circle, #ff2d9544, transparent 70%);
+    animation-delay: -12s;
+  }
+  @keyframes drift {
+    0%   { transform: translate(0, 0) scale(1); }
+    50%  { transform: translate(6vw, -4vh) scale(1.15); }
+    100% { transform: translate(-5vw, 5vh) scale(.9); }
+  }
+
+  /* ===== 鼠标光晕 ===== */
+  #glow {
+    position: fixed;
+    width: 500px; height: 500px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(0,240,255,.08), transparent 60%);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 1;
+    transition: opacity .3s;
+  }
+
+  main { position: relative; z-index: 2; }
+
+  /* ===== 导航 ===== */
+  nav {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 10;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 18px 6vw;
+    backdrop-filter: blur(14px);
+    background: rgba(5, 6, 15, .35);
+    border-bottom: 1px solid rgba(255,255,255,.06);
+  }
+  .logo {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 4px;
+    background: linear-gradient(90deg, var(--c1), var(--c2), var(--c3));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  nav ul { display: flex; gap: 34px; list-style: none; }
+  nav a {
+    color: #aab;
+    text-decoration: none;
+    font-size: 14px;
+    letter-spacing: 2px;
+    position: relative;
+    transition: color .3s;
+  }
+  nav a::after {
+    content: "";
+    position: absolute;
+    left: 0; bottom: -6px;
+    width: 0; height: 2px;
+    background: linear-gradient(90deg, var(--c1), var(--c3));
+    transition: width .3s;
+  }
+  nav a:hover { color: #fff; }
+  nav a:hover::after { width: 100%; }
+
+  /* ===== Hero ===== */
+  .hero {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 0 6vw;
+  }
+  .badge {
+    padding: 8px 22px;
+    border: 1px solid rgba(0,240,255,.35);
+    border-radius: 999px;
+    font-size: 13px;
+    letter-spacing: 3px;
+    color: var(--c1);
+    background: rgba(0,240,255,.06);
+    box-shadow: 0 0 24px rgba(0,240,255,.15) inset;
+    animation: fadeUp 1s .1s both;
+  }
+  .hero h1 {
+    margin: 28px 0 10px;
+    font-size: clamp(44px, 8vw, 96px);
+    font-weight: 900;
+    line-height: 1.1;
+    letter-spacing: 2px;
+    background: linear-gradient(120deg, #fff 20%, var(--c1) 45%, var(--c2) 65%, var(--c3) 90%);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: fadeUp 1s .3s both, shine 6s linear infinite;
+  }
+  @keyframes shine { to { background-position: 200% center; } }
+
+  .typewriter {
+    font-size: clamp(16px, 2.4vw, 24px);
+    color: #9aa3c7;
+    min-height: 1.6em;
+    letter-spacing: 2px;
+    animation: fadeUp 1s .5s both;
+  }
+  .typewriter .cursor {
+    display: inline-block;
+    width: 2px;
+    margin-left: 3px;
+    color: var(--c1);
+    animation: blink .8s step-end infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .cta {
+    margin-top: 46px;
+    display: flex;
+    gap: 20px;
+    animation: fadeUp 1s .7s both;
+  }
+  .btn {
+    padding: 15px 42px;
+    border-radius: 12px;
+    font-size: 15px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    text-decoration: none;
+    transition: transform .25s, box-shadow .25s;
+    position: relative;
+    overflow: hidden;
+  }
+  .btn-primary {
+    color: #04121a;
+    font-weight: 700;
+    background: linear-gradient(90deg, var(--c1), var(--c2));
+    box-shadow: 0 0 30px rgba(0,240,255,.35);
+  }
+  .btn-primary:hover {
+    transform: translateY(-4px) scale(1.03);
+    box-shadow: 0 0 50px rgba(168,85,247,.55);
+  }
+  .btn-ghost {
+    color: #dfe4ff;
+    border: 1px solid rgba(255,255,255,.25);
+    background: rgba(255,255,255,.04);
+    backdrop-filter: blur(6px);
+  }
+  .btn-ghost:hover {
+    transform: translateY(-4px);
+    border-color: var(--c3);
+    box-shadow: 0 0 30px rgba(255,45,149,.3);
+  }
+
+  .scroll-hint {
+    position: absolute;
+    bottom: 34px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 26px; height: 44px;
+    border: 2px solid rgba(255,255,255,.3);
+    border-radius: 14px;
+  }
+  .scroll-hint::before {
+    content: "";
+    position: absolute;
+    left: 50%; top: 8px;
+    width: 4px; height: 8px;
+    margin-left: -2px;
+    border-radius: 4px;
+    background: var(--c1);
+    animation: wheel 1.6s ease-in-out infinite;
+  }
+  @keyframes wheel {
+    0% { opacity: 1; transform: translateY(0); }
+    100% { opacity: 0; transform: translateY(16px); }
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(36px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ===== 区块通用 ===== */
+  section { padding: 110px 6vw; max-width: 1200px; margin: 0 auto; }
+  .section-title {
+    text-align: center;
+    font-size: clamp(28px, 4vw, 42px);
+    font-weight: 800;
+    margin-bottom: 14px;
+    letter-spacing: 2px;
+  }
+  .section-title em {
+    font-style: normal;
+    background: linear-gradient(90deg, var(--c1), var(--c3));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .section-sub {
+    text-align: center;
+    color: #8b93b8;
+    margin-bottom: 60px;
+    letter-spacing: 1px;
+  }
+
+  /* 滚动入场 */
+  .reveal {
+    opacity: 0;
+    transform: translateY(50px);
+    transition: opacity .8s ease, transform .8s ease;
+  }
+  .reveal.show { opacity: 1; transform: none; }
+
+  /* ===== 玻璃卡片 ===== */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 26px;
+  }
+  .card {
+    position: relative;
+    padding: 38px 30px;
+    border-radius: 20px;
+    background: rgba(255,255,255,.04);
+    border: 1px solid rgba(255,255,255,.08);
+    backdrop-filter: blur(12px);
+    transition: transform .35s, box-shadow .35s, border-color .35s;
+    overflow: hidden;
+  }
+  .card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(600px circle at var(--mx, 50%) var(--my, 50%),
+                rgba(0,240,255,.12), transparent 40%);
+    opacity: 0;
+    transition: opacity .3s;
+    pointer-events: none;
+  }
+  .card:hover::before { opacity: 1; }
+  .card:hover {
+    transform: translateY(-10px);
+    border-color: rgba(0,240,255,.4);
+    box-shadow: 0 18px 50px rgba(0,0,0,.5), 0 0 30px rgba(0,240,255,.12);
+  }
+  .card .icon {
+    width: 58px; height: 58px;
+    display: grid;
+    place-items: center;
+    font-size: 26px;
+    border-radius: 16px;
+    margin-bottom: 22px;
+    background: linear-gradient(135deg, rgba(0,240,255,.18), rgba(168,85,247,.18));
+    border: 1px solid rgba(255,255,255,.12);
+  }
+  .card h3 { font-size: 20px; margin-bottom: 12px; letter-spacing: 1px; }
+  .card p { color: #98a0c4; font-size: 14px; line-height: 1.8; }
+
+  /* ===== 数字统计 ===== */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 26px;
+    text-align: center;
+  }
+  .stat {
+    padding: 34px 10px;
+    border-radius: 18px;
+    border: 1px solid rgba(255,255,255,.08);
+    background: rgba(255,255,255,.03);
+  }
+  .stat .num {
+    font-size: 46px;
+    font-weight: 900;
+    background: linear-gradient(90deg, var(--c1), var(--c2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    font-variant-numeric: tabular-nums;
+  }
+  .stat .label { margin-top: 8px; color: #8b93b8; letter-spacing: 2px; font-size: 13px; }
+
+  /* ===== 页脚 ===== */
+  footer {
+    position: relative;
+    z-index: 2;
+    text-align: center;
+    padding: 44px 20px;
+    color: #6b7396;
+    font-size: 13px;
+    letter-spacing: 2px;
+    border-top: 1px solid rgba(255,255,255,.06);
+  }
+  footer .logo { font-size: 16px; margin-bottom: 10px; display: inline-block; }
+
+  @media (max-width: 640px) {
+    nav ul { display: none; }
+    .cta { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="stars"></canvas>
+<div class="aurora"><span></span><span></span><span></span></div>
+<div id="glow"></div>
+
+<nav>
+  <div class="logo">NEBULA</div>
+  <ul>
+    <li><a href="#home">首页</a></li>
+    <li><a href="#features">特性</a></li>
+    <li><a href="#stats">数据</a></li>
+  </ul>
+</nav>
+
+<main>
+  <!-- Hero -->
+  <header class="hero" id="home">
+    <div class="badge">✦ NEXT GENERATION EXPERIENCE</div>
+    <h1>穿越星云<br>探索无限可能</h1>
+    <div class="typewriter"><span id="type-text"></span><span class="cursor">|</span></div>
+    <div class="cta">
+      <a class="btn btn-primary" href="#features">立即启航 →</a>
+      <a class="btn btn-ghost" href="#stats">了解更多</a>
+    </div>
+    <div class="scroll-hint"></div>
+  </header>
+
+  <!-- 特性 -->
+  <section id="features">
+    <h2 class="section-title reveal">核心 <em>特性</em></h2>
+    <p class="section-sub reveal">以光年为单位的想象力，用像素级的匠心呈现</p>
+    <div class="cards">
+      <div class="card reveal">
+        <div class="icon">🚀</div>
+        <h3>极速引擎</h3>
+        <p>毫秒级响应，流畅如流星划过夜空。每一次交互都经过精心打磨，带来丝滑般的体验。</p>
+      </div>
+      <div class="card reveal">
+        <div class="icon">🌌</div>
+        <h3>沉浸视觉</h3>
+        <p>粒子星空、流动极光、霓虹光晕，多重光效叠加，构建深邃而梦幻的视觉宇宙。</p>
+      </div>
+      <div class="card reveal">
+        <div class="icon">⚡</div>
+        <h3>动态交互</h3>
+        <p>鼠标追踪光晕、卡片流光跟随、滚动渐入动画，让页面随你的每一次移动而呼吸。</p>
+      </div>
+      <div class="card reveal">
+        <div class="icon">🛸</div>
+        <h3>无限扩展</h3>
+        <p>模块化结构设计，如星舰舱段般自由组合，轻松扩展出属于你的银河版图。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 数据 -->
+  <section id="stats">
+    <h2 class="section-title reveal">星际 <em>数据</em></h2>
+    <p class="section-sub reveal">数字背后，是我们对极致的执着</p>
+    <div class="stats">
+      <div class="stat reveal"><div class="num" data-target="9999">0</div><div class="label">星辰粒子</div></div>
+      <div class="stat reveal"><div class="num" data-target="120">0</div><div class="label">帧率上限 FPS</div></div>
+      <div class="stat reveal"><div class="num" data-target="42">0</div><div class="label">光效图层</div></div>
+      <div class="stat reveal"><div class="num" data-target="100">0</div><div class="label">炫酷指数 %</div></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="logo">NEBULA</div>
+  <p>© 2025 NEBULA STUDIO · CRAFTED AMONG THE STARS ✦</p>
+</footer>
+
+<script>
+/* ================= 粒子星空（连线 + 鼠标引力） ================= */
+const canvas = document.getElementById('stars');
+const ctx = canvas.getContext('2d');
+let W, H, particles = [];
+const mouse = { x: -9999, y: -9999 };
+
+function resize() {
+  W = canvas.width = innerWidth;
+  H = canvas.height = innerHeight;
+  const count = Math.min(160, Math.floor(W * H / 12000));
+  particles = Array.from({ length: count }, () => ({
+    x: Math.random() * W,
+    y: Math.random() * H,
+    vx: (Math.random() - .5) * .5,
+    vy: (Math.random() - .5) * .5,
+    r: Math.random() * 1.8 + .4,
+    hue: [185, 270, 330][Math.floor(Math.random() * 3)]
+  }));
+}
+resize();
+addEventListener('resize', resize);
+
+addEventListener('mousemove', e => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  const glow = document.getElementById('glow');
+  glow.style.left = e.clientX + 'px';
+  glow.style.top = e.clientY + 'px';
+});
+
+function tick() {
+  ctx.clearRect(0, 0, W, H);
+
+  for (const p of particles) {
+    // 鼠标轻微引力
+    const dx = mouse.x - p.x, dy = mouse.y - p.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 180 && dist > 1) {
+      p.vx += dx / dist * .015;
+      p.vy += dy / dist * .015;
+    }
+    p.vx *= .99; p.vy *= .99;
+    p.x += p.vx; p.y += p.vy;
+    if (p.x < 0 || p.x > W) p.vx *= -1;
+    if (p.y < 0 || p.y > H) p.vy *= -1;
+
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fillStyle = `hsla(${p.hue}, 100%, 70%, .9)`;
+    ctx.shadowColor = `hsla(${p.hue}, 100%, 60%, 1)`;
+    ctx.shadowBlur = 8;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  // 粒子连线
+  for (let i = 0; i < particles.length; i++) {
+    for (let j = i + 1; j < particles.length; j++) {
+      const a = particles[i], b = particles[j];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d < 110) {
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.strokeStyle = `rgba(0, 240, 255, ${(1 - d / 110) * .18})`;
+        ctx.lineWidth = .6;
+        ctx.stroke();
+      }
+    }
+  }
+  requestAnimationFrame(tick);
+}
+tick();
+
+/* ================= 打字机 ================= */
+const phrases = [
+  '粒子星空 · 流动极光 · 霓虹光晕',
+  '每一帧，都是一次星际穿越',
+  '让想象力，突破光速的边界',
+  'Welcome to the NEBULA universe ✦'
+];
+const typeEl = document.getElementById('type-text');
+let pi = 0, ci = 0, deleting = false;
+
+function type() {
+  const text = phrases[pi];
+  typeEl.textContent = text.slice(0, ci);
+  if (!deleting) {
+    if (ci < text.length) { ci++; setTimeout(type, 70); }
+    else { deleting = true; setTimeout(type, 2000); }
+  } else {
+    if (ci > 0) { ci--; setTimeout(type, 30); }
+    else { deleting = false; pi = (pi + 1) % phrases.length; setTimeout(type, 400); }
+  }
+}
+type();
+
+/* ================= 滚动入场 ================= */
+const io = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      e.target.classList.add('show');
+      io.unobserve(e.target);
+    }
+  });
+}, { threshold: .15 });
+document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+
+/* ================= 卡片流光跟随 ================= */
+document.querySelectorAll('.card').forEach(card => {
+  card.addEventListener('mousemove', e => {
+    const rect = card.getBoundingClientRect();
+    card.style.setProperty('--mx', (e.clientX - rect.left) + 'px');
+    card.style.setProperty('--my', (e.clientY - rect.top) + 'px');
+  });
+});
+
+/* ================= 数字滚动 ================= */
+const statIO = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if (!e.isIntersecting) return;
+    const el = e.target;
+    const target = +el.dataset.target;
+    const dur = 1600, t0 = performance.now();
+    (function step(t) {
+      const k = Math.min((t - t0) / dur, 1);
+      el.textContent = Math.floor(target * (1 - Math.pow(1 - k, 3))).toLocaleString();
+      if (k < 1) requestAnimationFrame(step);
+    })(t0);
+    statIO.unobserve(el);
+  });
+}, { threshold: .5 });
+document.querySelectorAll('.num').forEach(el => statIO.observe(el));
+</script>
+</body>
+</html>

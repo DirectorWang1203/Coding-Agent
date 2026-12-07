@@ -1,5 +1,6 @@
 import OpenAI from "openai";
 import {toolLists, toolNames, tools} from "./tools/tools.js";
+import fs from "node:fs/promises";
 
 const host = new OpenAI({
     apiKey: process.env.API_KEY,
@@ -9,7 +10,7 @@ const host = new OpenAI({
 let block = true;
 let runblock = 1;
 
-const question = "生成一个炫酷一些的网页";
+const question = "MCP Server";
 
 const messages = [
     { role: "system" , content: "工作目录固定为C:\\Users\\13252\\Desktop\\firefly\\Coding Agent\\workspace，如要检查其他文件目录，务必携带C:\\Users\\13252\\Desktop\\firefly\\Coding Agent\\workspace作为前缀。" +
@@ -17,6 +18,9 @@ const messages = [
             "在调用edit_file或write_file工具之前，务必确认已经调用过read_file工具。" },
     { role: "user", content: question }
 ]
+
+// const messages = JSON.parse(await fs.readFile("C:\\Users\\13252\\Desktop\\firefly\\Coding Agent\\src\\memory\\messages.json", "utf-8"));
+// messages.push({ role: "user", content: question });
 
 // 思考 执行 观察
 console.log("用户问题：", question);
@@ -32,6 +36,7 @@ while(block && runblock <= 5) {
     });
 
     messages.push(response.choices[0].message);
+
 
     if(response.choices[0].finish_reason === "tool_calls") {
         for(let tool_call of response.choices[0].message.tool_calls) {
@@ -57,6 +62,13 @@ while(block && runblock <= 5) {
     if(response.choices[0].finish_reason === "stop") {
         block = false;
         console.log("思考结束，回复用户：", response.choices[0].message.content);
+
+        try {
+            await fs.writeFile("C:\\Users\\13252\\Desktop\\firefly\\Coding Agent\\src\\memory\\messages.json", JSON.stringify(messages));
+        } catch(error) {
+            console.log(error);
+        }
+
         console.log(messages);
     }
 

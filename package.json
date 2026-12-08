@@ -1,7 +1,10 @@
 {
-    "type": "module",
-	"dependencies": {
-		"axios": "^1.21.1",
-		"openai": "^7.66.0"
-	}
+    "scripts": {
+        "dev:client": "pnpm --filter client dev",
+        "dev:server": "node --env-file=.\\server\\.env .\\server\\src\\main.js",
+        "dev": "concurrently -n CLIENT,SERVER -c blue.bold,cyan.bold \"pnpm dev:client\" \"pnpm dev:server\""
+    },
+    "devDependencies": {
+        "concurrently": "^10.1.0"
+    }
 }

@@ -1,6 +1,9 @@
 // 读取文件路径
-import fs from "node:fs/promises"
-import path from "path"
+import fs from "node:fs/promises";
+import path from "path";
+
+import { tool } from "ai";
+import { z } from "zod";
 
 // 工具描述
 const read_dir_desc = {
@@ -11,7 +14,7 @@ const read_dir_desc = {
         parameters: {
             type: "object",
             properties: {
-                dirPath: { type: "string", description: "指定目录地址，默认值为C:\\Users\\13252\\Desktop\\firefly\\Coding Agent\\workspace，及工作区" }
+                dirPath: { type: "string", description: "指定目录地址，默认值为C:\\Users\\13252\\Desktop\\firefly\\Coding Agent\\server\\workspace，及工作区。" }
             },
             required: []
         }
@@ -102,7 +105,7 @@ const read_dir_ = async function({dirPath}) {
 }
 
 // 读取文件路径的工具 调用函数，转化JSON
-const read_dir = async function({dirPath = "C:\\Users\\13252\\Desktop\\firefly\\Coding Agent\\workspace"}) {
+const read_dir = async function({dirPath = "C:\\Users\\13252\\Desktop\\firefly\\Coding Agent\\server\\workspace"}) {
     // 不要信任模型传入的数据，必须做保护
     try {
         const response = await read_dir_({dirPath});
@@ -116,4 +119,15 @@ const read_dir = async function({dirPath = "C:\\Users\\13252\\Desktop\\firefly\\
 // const response = await read_dir({});
 // console.log(response);
 
-export {read_dir_desc, read_dir};
+// Vercel 工具
+const readDirTool = tool({
+    description: '获取指定路径下的目录结构。',
+
+    inputSchema: z.object({
+        dirPath: z.string().describe('指定目录地址，默认值为C:\\Users\\13252\\Desktop\\firefly\\Coding Agent\\server\\workspace，及工作区。')
+    }),
+
+    execute: read_dir
+})
+
+export {read_dir_desc, read_dir, readDirTool};

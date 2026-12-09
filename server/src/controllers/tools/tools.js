@@ -1,13 +1,13 @@
-import {get_time_desc, get_time} from "./get/get_time.js";
-import {get_longlat_desc, get_longlat} from "./get/get_longlat.js";
-import {get_oldWeather_desc, get_oldWeather} from "./get/get_oldWeather.js";
-import {get_weather_desc, get_weather} from "./get/get_weather.js";
+import {get_time_desc, get_time, getTimeTool} from "./get/get_time.js";
+import {get_longlat_desc, get_longlat, getLonglatTool} from "./get/get_longlat.js";
+import {get_oldWeather_desc, get_oldWeather, getOldWeatherTool} from "./get/get_oldWeather.js";
+import {get_weather_desc, get_weather, getWeatherTool} from "./get/get_weather.js";
 
-import {read_dir_desc, read_dir} from "./read/read_dir.js";
-import {read_file_desc, read_file} from "./read/read_file.js";
+import {read_dir_desc, read_dir, readDirTool} from "./read/read_dir.js";
+import {read_file_desc, read_file, readFileTool} from "./read/read_file.js";
 
-import {write_file_desc, write_file} from "./write/write_file.js";
-import {edit_file_desc, edit_file} from "./write/edit_file.js";
+import {write_file_desc, write_file, writeFileTool} from "./write/write_file.js";
+import {edit_file_desc, edit_file, editFileTool} from "./write/edit_file.js";
 
 // 工具调用列表
 const toolLists = [];
@@ -42,4 +42,18 @@ tools.read_file = read_file;
 tools.write_file = write_file;
 tools.edit_file = edit_file;
 
-export {toolLists, toolNames, tools};
+// Vercel 工具集
+const vercelTools = {
+    getTimeTool,
+    getLonglatTool,
+    getOldWeatherTool,
+    getWeatherTool,
+
+    readDirTool,
+    readFileTool,
+
+    writeFileTool,
+    editFileTool
+}
+
+export {toolLists, toolNames, tools, vercelTools};

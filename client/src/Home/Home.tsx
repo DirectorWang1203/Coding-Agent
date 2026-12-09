@@ -1,22 +1,37 @@
 import {useEffect, useRef, useState} from "react";
 import axios from "axios";
 
+import { DefaultChatTransport } from "ai";
+import { useChat } from '@ai-sdk/react';
+import Markdown from "@/components/Markdown.tsx";
+
 const Home = () => {
     const [question, setQuestion] = useState("");
     const [time, setTime] = useState(0);
-    const interval = useRef(null);
+    const interval = useRef(0);
+    
+    const { messages, sendMessage } = useChat({
+        transport: new DefaultChatTransport({
+            api: 'http://localhost:8080/agent/vercel',
+            body: {
+                question
+            }
+        })
+    });
+    
+    console.log(messages)
     
     const checkHealth = async function() {
         const response = await axios.get("http://localhost:8080/agent/health");
         
         // 生命状态监测，server端出现异常时提示
         if(response.data.code !== 200) {
-            setTime(prevState => 5);
+            setTime(() => 5);
             interval.current = setInterval(() => {
                 setTime(prevState => {
                     if(prevState <= 0) {
                         clearInterval(interval.current);
-                        interval.current = null;
+                        interval.current = 0;
                         return 0;
                     }
                     return prevState - 1;
@@ -57,15 +72,40 @@ const Home = () => {
                                 </button>
                             </div>
                         </div>
-                        <div className="h-full"></div>
+                        <div className="m-2 h-[73vh] w-[65vw] flex flex-col gap-2 overflow-y-auto">
+                            {messages.map(message => {
+                                return (
+                                    <div>
+                                        {message.parts.map(part => {
+                                            if(part.type === 'reasoning') {
+                                                return (
+                                                    <div>思考：{part.text}</div>
+                                                )
+                                            } else if (part.toolCallId) {
+                                                return (
+                                                    <div>工具调用：{part.type}</div>
+                                                )
+                                            } else if (part.type === 'text') {
+                                                return (
+                                                    <Markdown content={part.text} />
+                                                )
+                                            }
+                                        })}
+                                    </div>
+                                )
+                            })}
+                        </div>
                         <div className="h-24 w-2/3 min-w-80 p-2 mb-8 border-gray-300 border-1 rounded-2xl hover:border-gray-400 focus-within:border-gray-400 transition-all duration-400">
                             <div className="flex items-center gap-2">
                                 <input className="h-12 w-full p-2 focus:ring-0 focus:ring-offset-0 focus:outline-none"
                                        value={question}
                                        placeholder="请输入要发送的内容~"
-                                       onInput={e => setQuestion(e.target.value)}
+                                       onChange={(e) => setQuestion(e.target.value)}
                                 />
-                                <button disabled={!question} className="btn block border-gray-500">发 送</button>
+                                <button disabled={!question} onClick={async () => {
+                                    const response = sendMessage();
+                                    console.log(response);
+                                }} className="btn block border-gray-500">发 送</button>
                             </div>
                         </div>
                     </div>

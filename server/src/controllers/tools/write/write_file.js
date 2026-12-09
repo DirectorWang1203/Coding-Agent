@@ -1,5 +1,8 @@
 // 创建、写入文件
-import fs from "node:fs/promises"
+import fs from "node:fs/promises";
+
+import { tool } from "ai";
+import { z } from "zod";
 
 // 工具描述
 const write_file_desc = {
@@ -32,4 +35,16 @@ const write_file = async function({filePath, content}) {
 // const response = await write_file({filePath: "C:\\Users\\13252\\Desktop\\firefly\\Coding Agent\\workspace\\test.md", content: "12345678"});
 // console.log(response);
 
-export {write_file_desc, write_file};
+// Vercel 工具
+const writeFileTool = tool({
+    description: '创建或将内容写入到指定文件内。',
+
+    inputSchema: z.object({
+        filePath: z.string().describe('指定的文件地址，如C:\\Users\\13252\\Desktop\\firefly\\Coding Agent\\workspace + 补充文件目录 + 文件名称（带后缀，有些文件没有后缀是正常的，有的话要带）。'),
+        content: z.string().describe('写入到文件中的内容。')
+    }),
+
+    execute: write_file
+})
+
+export {write_file_desc, write_file, writeFileTool};

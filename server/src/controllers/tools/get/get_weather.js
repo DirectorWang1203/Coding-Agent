@@ -1,6 +1,9 @@
 // 获取天气预报
 import axios from "axios";
 
+import { tool } from "ai";
+import { z } from "zod";
+
 // 工具描述
 const get_weather_desc = {
     type: "function",
@@ -19,7 +22,7 @@ const get_weather_desc = {
     }
 };
 
-//获取天气预报的工具
+// 获取天气预报的工具
 async function get_weather({latitude, longitude, days}) {
     const url = `https://${process.env.HEFENG_HOST}/weather/v1/daily/${latitude}/${longitude}`;
 
@@ -37,4 +40,17 @@ async function get_weather({latitude, longitude, days}) {
     return JSON.stringify(response.data);
 }
 
-export {get_weather_desc, get_weather};
+// Vercel 工具
+const getWeatherTool = tool({
+    description: '获取指定城市今天及未来的天气，需要该城市的经纬度。使用场景：1) 用户指定要查询天气；2) 回复中涉及到需要查询天气的情况，确定天气后再回复。',
+
+    inputSchema: z.object({
+        longitude: z.string().describe('要查询天气城市的经度。'),
+        latitude: z.string().describe('要查询天气城市的纬度。'),
+        days: z.string().describe('预报天数，支持1-10天，默认返回7天，1为今天，以此类推。')
+    }),
+
+    execute: get_weather
+})
+
+export {get_weather_desc, get_weather, getWeatherTool};

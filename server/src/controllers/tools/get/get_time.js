@@ -1,4 +1,6 @@
 // 获取当前时间
+import { tool } from "ai";
+import { z } from "zod";
 
 // 工具描述
 const get_time_desc = {
@@ -27,4 +29,11 @@ const get_time = async function() {
     });
 }
 
-export {get_time_desc, get_time};
+// Vercel 工具
+const getTimeTool = tool({
+    description: "获取东八区当前年月日时分秒。使用场景：1) 用户询问当前时间；2) 部分其他工具调用需要年月日时分秒作为参数，调用获取。",
+
+    execute: get_time
+})
+
+export {get_time_desc, get_time, getTimeTool};

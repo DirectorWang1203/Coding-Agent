@@ -1,6 +1,78 @@
 import {OpenAI} from "openai";
-import {toolLists, toolNames, tools} from "./tools/tools.js";
+import {toolLists, toolNames, tools, vercelTools} from "./tools/tools.js";
 import fs from "node:fs/promises";
+
+import {createUIMessageStreamResponse, generateText, stepCountIs, streamText, toUIMessageStream} from 'ai';
+import { createAlibaba   } from '@ai-sdk/alibaba';
+
+// openai实例化
+const host = new OpenAI({
+    apiKey: process.env.API_KEY,
+    baseURL: "https://maas.qianwenaiapi.com/compatible-mode/v1"
+});
+
+// alibaba实例化
+const alibaba = createAlibaba({
+    apiKey: process.env.API_KEY,
+    baseURL: "https://maas.qianwenaiapi.com/compatible-mode/v1"
+})
+
+// Vercel AI SDK 调用接口
+const agentVercel = async (req, res) => {
+    const { question } = req.body;
+
+    try {
+        // 直接输出
+        // const { text, usage, finishReason, toolCalls, toolResults, steps } = await generateText({
+        //     model: alibaba ('qwen4-max'),
+        //     prompt: question,
+        //     tools: vercelTools,
+        //     stopWhen: stepCountIs(5)
+        // });
+        //
+        // res.json({
+        //     code: 200,
+        //     data: {
+        //         text,
+        //         usage,
+        //         steps
+        //     }
+        // })
+
+        // 流式输出
+        const result = streamText({
+            model: alibaba ('qwen4-max'),
+            prompt: question,
+            tools: vercelTools,
+            stopWhen: stepCountIs(5)
+        })
+
+        // 已废弃
+        // const response = result.toUIMessageStreamResponse();
+
+        // 【v7 新写法】将原始流转换为 UI 消息流，并创建标准 Response
+        const uiStream = toUIMessageStream({ stream: result.stream });
+        const response = createUIMessageStreamResponse({ stream: uiStream });
+
+        response.headers.forEach((value, key) => {
+            res.setHeader(key, value);
+        });
+
+        // 将 ReadableStream 管道到 Express res
+        if (response.body) {
+            const { Readable } = await import('stream');
+            Readable.fromWeb(response.body).pipe(res);
+        }
+    } catch(error) {
+        console.log(error)
+        res.json({
+            code: 500,
+            data: {
+                message: JSON.stringify(error)
+            }
+        })
+    }
+}
 
 // 健康检测
 const agentHealth = (req, res) => {
@@ -11,12 +83,6 @@ const agentHealth = (req, res) => {
         }
     })
 }
-
-// openai实例化
-const host = new OpenAI({
-    apiKey: process.env.API_KEY,
-    baseURL: "https://maas.qianwenaiapi.com/compatible-mode/v1"
-});
 
 // agent调用
 const agentChat = async (req, res) => {
@@ -100,4 +166,4 @@ const agentChat = async (req, res) => {
     })
 }
 
-export {agentHealth, agentChat};
+export {agentHealth, agentChat, agentVercel};

@@ -1,6 +1,10 @@
 // 获取过往天气
 import axios from "axios";
 
+import { tool } from "ai";
+import { z } from "zod";
+import {get_longlat} from "./get_longlat.js";
+
 // 工具描述
 const get_oldWeather_desc = {
     type: "function",
@@ -36,4 +40,18 @@ const get_oldWeather = async function({longitude, latitude, start_date, end_date
     return JSON.stringify(response.data.daily);
 }
 
-export {get_oldWeather_desc, get_oldWeather};
+// Vercel 工具
+const getOldWeatherTool = tool({
+    description: '获取指定城市今天及过去的天气，需要该城市的经纬度。使用场景：1) 用户指定要查询天气；2) 回复中涉及到需要查询天气的情况，确定天气后再回复。',
+
+    inputSchema: z.object({
+        longitude: z.string().describe('要查询天气城市的经度。'),
+        latitude: z.string().describe('要查询天气城市的纬度。'),
+        start_date: z.string().describe('指定查询的日期，格式为：2025-12-01。'),
+        end_date: z.string().describe('指定查询截止的日期，查单日则与 start_date 相同，格式为：2025-12-01。')
+    }),
+
+    execute: get_oldWeather
+});
+
+export {get_oldWeather_desc, get_oldWeather, getOldWeatherTool};

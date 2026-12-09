@@ -1,6 +1,9 @@
 // 获取经纬度
 import axios from "axios";
 
+import { tool } from "ai";
+import { z } from "zod";
+
 // 工具描述
 const get_longlat_desc = {
     type: "function",
@@ -35,4 +38,15 @@ const get_longlat = async function({cityName}) {
     }
 }
 
-export {get_longlat_desc, get_longlat};
+// Vercel 工具
+const getLonglatTool = tool({
+    description: '获取指定城市的经纬度。使用场景：1) 用户指定要查询经纬度；2) 部分其他工具调用需要具体的经纬度作为参数，调用获取。',
+
+    inputSchema: z.object({
+        cityName: z.string().describe('要查询经纬度的城市，如"北京"'),
+    }),
+
+    execute: get_longlat
+});
+
+export {get_longlat_desc, get_longlat, getLonglatTool};

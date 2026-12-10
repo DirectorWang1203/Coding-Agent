@@ -2,7 +2,8 @@
     "scripts": {
         "dev:client": "pnpm --filter client dev",
         "dev:server": "node --env-file=.\\server\\.env .\\server\\src\\main.js",
-        "dev": "concurrently -n CLIENT,SERVER -c blue.bold,cyan.bold \"pnpm dev:client\" \"pnpm dev:server\""
+        "dev:mcp": "node .\\mcp\\src\\main.js",
+        "dev": "concurrently -n CLIENT,SERVER,MCP -c blue.bold,cyan.bold \"pnpm dev:client\" \"pnpm dev:server\" \"pnpm dev:mcp\""
     },
     "devDependencies": {
         "concurrently": "^10.1.0"

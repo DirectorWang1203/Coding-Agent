@@ -2,7 +2,9 @@
 	"type": "module",
 	"dependencies": {
 		"@ai-sdk/alibaba": "^2.0.99",
+		"@ai-sdk/mcp": "^2.0.112",
 		"@ai-sdk/openai": "^4.0.130",
+		"@modelcontextprotocol/sdk": "^1.32.2",
 		"ai": "^7.1.1",
 		"axios": "^1.21.1",
 		"cors": "^2.8.6",

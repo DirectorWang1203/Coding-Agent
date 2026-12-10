@@ -3,7 +3,9 @@ import {toolLists, toolNames, tools, vercelTools} from "./tools/tools.js";
 import fs from "node:fs/promises";
 
 import {createUIMessageStreamResponse, generateText, stepCountIs, streamText, toUIMessageStream} from 'ai';
-import { createAlibaba   } from '@ai-sdk/alibaba';
+import { createAlibaba } from '@ai-sdk/alibaba';
+
+import { createMCPClient } from '@ai-sdk/mcp';
 
 // openai实例化
 const host = new OpenAI({
@@ -22,6 +24,15 @@ const agentVercel = async (req, res) => {
     const { question } = req.body;
 
     try {
+        const mcpClient = await createMCPClient({
+            transport: {
+                type: 'http',
+                url: 'http://localhost:8081/mcp',
+            }
+        });
+
+        const tools = await mcpClient.tools();
+
         // 直接输出
         // const { text, usage, finishReason, toolCalls, toolResults, steps } = await generateText({
         //     model: alibaba ('qwen4-max'),
@@ -43,7 +54,7 @@ const agentVercel = async (req, res) => {
         const result = streamText({
             model: alibaba ('qwen4-max'),
             prompt: question,
-            tools: vercelTools,
+            tools: tools,
             stopWhen: stepCountIs(5)
         })
 

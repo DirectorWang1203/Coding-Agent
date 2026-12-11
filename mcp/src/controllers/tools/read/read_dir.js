@@ -87,6 +87,8 @@ const read_dir_ = async function({dirPath}) {
             // console.log(filePath);
 
             for(let dir of filePath) {
+                // 跳过 node_modules 文件夹
+                if(['node_modules'].includes(dir)) continue;
                 dirTree.children[dir] = await read_dir_({dirPath: dirPath + '\\' + dir});
             }
         } else {

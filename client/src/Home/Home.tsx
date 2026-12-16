@@ -8,18 +8,23 @@ import Markdown from "@/components/Markdown.tsx";
 const Home = () => {
     const [question, setQuestion] = useState("");
     const [time, setTime] = useState(0);
+    const [time2, setTime2] = useState(0);
     const interval = useRef(0);
     
-    const { messages, sendMessage } = useChat({
+    const [conversationList, setConversationList] = useState([]);
+    const [currentConversation, setCurrentConversation] = useState();
+    
+    const { messages, sendMessage, id } = useChat({
         transport: new DefaultChatTransport({
             api: 'http://localhost:8080/agent/vercel',
             body: {
+                conversation_id: currentConversation,
                 question
             }
         })
     });
     
-    console.log(messages)
+    console.log(id);
     
     const checkHealth = async function() {
         const response = await axios.get("http://localhost:8080/agent/health");
@@ -42,13 +47,52 @@ const Home = () => {
         return response;
     }
     
+    const getConversation = async function() {
+        const response = await axios.get("http://localhost:8080/agent/conversation");
+        
+        console.log(response.data);
+        if(response.data.code === 200) {
+            setConversationList(response.data.data.conversationList);
+        } else {
+            setTime2(() => 5);
+            interval.current = setInterval(() => {
+                setTime2(prevState => {
+                    if(prevState <= 0) {
+                        clearInterval(interval.current);
+                        interval.current = 0;
+                        return 0;
+                    }
+                    return prevState - 1;
+                })
+            }, 1000)
+        }
+    }
+    
     useEffect(() => {
         checkHealth();
+        getConversation();
     }, []);
+    
+    const getConversationDetail = async function() {
+        const response = await axios.post("http://localhost:8080/agent/conversationDetail", {
+            conversation_id: currentConversation
+        });
+        
+        console.log(response.data);
+    }
+    
+    useEffect(() => {
+        getConversationDetail();
+    }, [currentConversation]);
     
     return (
         <div className="drawer">
             <div className={`toast toast-top toast-end transition-all duration-700 ${time === 0 ? 'opacity-0' : ''}`}>
+                <div className="alert alert-error">
+                    <span>Coding Agent server进程连接异常！</span>
+                </div>
+            </div>
+            <div className={`toast toast-top toast-end transition-all duration-700 ${time2 === 0 ? 'opacity-0' : ''}`}>
                 <div className="alert alert-error">
                     <span>Coding Agent server进程连接异常！</span>
                 </div>
@@ -74,25 +118,39 @@ const Home = () => {
                         </div>
                         <div className="m-2 h-[73vh] w-[65vw] flex flex-col gap-2 overflow-y-auto">
                             {messages.map(message => {
-                                return (
-                                    <div>
-                                        {message.parts.map(part => {
-                                            if(part.type === 'reasoning') {
-                                                return (
-                                                    <div>思考：{part.text}</div>
-                                                )
-                                            } else if (part.toolCallId) {
-                                                return (
-                                                    <div>工具调用：{part.type}</div>
-                                                )
-                                            } else if (part.type === 'text') {
-                                                return (
-                                                    <Markdown content={part.text} />
-                                                )
-                                            }
-                                        })}
-                                    </div>
-                                )
+                                if(message.role === 'assistant') {
+                                    return (
+                                        <div className="w-2/3 relative left-0" id={message.id}>
+                                            {message.parts.map(part => {
+                                                if(part.type === 'reasoning') {
+                                                    return (
+                                                        <div>思考：{part.text}</div>
+                                                    )
+                                                } else if (part.toolCallId) {
+                                                    return (
+                                                        <div>工具调用：{part.type}</div>
+                                                    )
+                                                } else if (part.type === 'text') {
+                                                    return (
+                                                        <Markdown content={part.text} />
+                                                    )
+                                                }
+                                            })}
+                                        </div>
+                                    )
+                                } else if (message.role === 'user') {
+                                    return (
+                                        <div className="w-2/3 relative left-1/3 text-end" id={message.id}>
+                                            {message.parts.map(part => {
+                                                if(part.type === 'text') {
+                                                    return (
+                                                        <Markdown content={part.text} />
+                                                    )
+                                                }
+                                            })}
+                                        </div>
+                                    )
+                                }
                             })}
                         </div>
                         <div className="h-24 w-2/3 min-w-80 p-2 mb-8 border-gray-300 border-1 rounded-2xl hover:border-gray-400 focus-within:border-gray-400 transition-all duration-400">
@@ -103,7 +161,7 @@ const Home = () => {
                                        onChange={(e) => setQuestion(e.target.value)}
                                 />
                                 <button disabled={!question} onClick={async () => {
-                                    const response = sendMessage();
+                                    const response = sendMessage({ text: question});
                                     console.log(response);
                                 }} className="btn block border-gray-500">发 送</button>
                             </div>
@@ -113,9 +171,28 @@ const Home = () => {
             </div>
             <div className="drawer-side">
                 <label htmlFor="my-drawer-1" aria-label="close sidebar" className="drawer-overlay"></label>
-                <ul className="menu bg-base-200 min-h-full w-80 p-4">
-                    <li><a>Sidebar Item 1</a></li>
-                    <li><a>Sidebar Item 2</a></li>
+                <ul className="bg-base-200 min-h-full w-80 p-4 flex flex-col gap-3">
+                    <li>
+                        <button disabled={!currentConversation} onClick={() => {
+                            setCurrentConversation(undefined);
+                        }} className="btn btn-dash w-full flex justify-center p-2 rounded-xl">
+                            <span>新 会 话</span>
+                        </button>
+                    </li>
+                    {
+                        conversationList.map(conversation => {
+                            return (
+                                <li key={conversation.id}>
+                                    <button disabled={currentConversation === conversation.id} onClick={() => {
+                                        setCurrentConversation(conversation.id);
+                                    }} className="btn btn-dash w-full flex justify-between p-2 rounded-xl">
+                                        <span className="">{conversation.title}</span>
+                                        <span className="">{conversation.created_at}</span>
+                                    </button>
+                                </li>
+                            )
+                        })
+                    }
                 </ul>
             </div>
         </div>

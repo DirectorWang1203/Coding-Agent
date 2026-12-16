@@ -2,10 +2,19 @@ import {OpenAI} from "openai";
 import {toolLists, toolNames, tools, vercelTools} from "./tools/tools.js";
 import fs from "node:fs/promises";
 
-import {createUIMessageStreamResponse, generateText, stepCountIs, streamText, toUIMessageStream} from 'ai';
+import {createUIMessageStreamResponse, convertToModelMessages, generateText, stepCountIs, streamText, toUIMessageStream} from 'ai';
 import { createAlibaba } from '@ai-sdk/alibaba';
 
 import { createMCPClient } from '@ai-sdk/mcp';
+
+import vectra from 'vectra';
+import { OllamaEmbeddings } from '@langchain/ollama';
+
+import {ulid} from 'ulid';
+
+import db from '../db.js';
+
+const { LocalDocumentIndex } = vectra;
 
 // openai实例化
 const host = new OpenAI({
@@ -19,11 +28,116 @@ const alibaba = createAlibaba({
     baseURL: "https://maas.qianwenaiapi.com/compatible-mode/v1"
 })
 
+// bge-m3实例化 Embedding模型
+const bgem3 = new OpenAI({
+    baseURL: "http://localhost:11434/v1",
+    apiKey: "ollama"
+});
+
+// 初始化本地索引，并接入 Ollama bge-m3
+const docs = new LocalDocumentIndex({
+    folderPath: './my-code-index', // 数据存储在本地文件夹
+    embeddings: new OllamaEmbeddings({
+        model: 'bge-m3',
+        baseUrl: 'http://localhost:11434'
+    })
+});
+
+// 向量化函数
+async function getEmbedding(text) {
+    try {
+        const response = await bgem3.embeddings.create({
+            model: "bge-m3",
+            input: text
+        });
+        return response.data[0].embedding;
+    } catch (error) {
+        console.error("调用失败:", error);
+    }
+}
+
+// 会话列表查询接口
+const agentConversation = async (req, res) => {
+    try {
+        const searchConversation = db.prepare('SELECT * FROM conversations');
+        const conversationList = searchConversation.all();
+
+        res.json({
+            code: 200,
+            data: {
+                message: '会话列表获取成功',
+                conversationList
+            }
+        })
+    } catch(error) {
+        res.json({
+            code: 500,
+            data: {
+                message: JSON.stringify(error)
+            }
+        })
+    }
+}
+
+// 会话详情查询接口
+const agentConversationDetail = async (req, res) => {
+    try {
+        const {conversation_id} = req.body;
+
+        const getConversationDetail = db.prepare('SELECT * FROM messages WHERE conversation_id = ?');
+        const conversationDetail = getConversationDetail.all(conversation_id);
+
+        res.json({
+            code: 200,
+            data: {
+                message: '会话详情获取成功',
+                conversationDetail
+            }
+        })
+    } catch(error) {
+        res.json({
+            code: 500,
+            data: {
+                message: JSON.stringify(error)
+            }
+        })
+    }
+}
+
 // Vercel AI SDK 调用接口
 const agentVercel = async (req, res) => {
-    const { question } = req.body;
+    const { id, messages, conversation_id:cid, question } = req.body;
+
+    // [{"role":"user","content":[{"type":"text","text":"测试一个工具"}]}]
+
+    let conversation_id = cid;
+    let conversationDetail = [];
+
+    const oldMessages = await convertToModelMessages(messages);
+
+    const newMessages = [{ role: 'user', content: question }];
+
+    // console.log('id:', id, 'messages:', JSON.stringify(newMessages), newMessages[0]);
+
+    if(!conversation_id) {
+        // 新会话入库，传入标题
+        const insertConversation = db.prepare('INSERT INTO conversations (title) VALUES (?)');
+        const conversation = insertConversation.run(question);
+
+        // 返回会话ID
+        conversation_id = conversation.lastInsertRowid;
+        conversationDetail = newMessages;
+        console.log('新建会话，会话ID：', conversation_id);
+    } else {
+        // 通过会话ID查询过往对话数据，限制五轮
+        const getConversationDetail = db.prepare('SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at ASC LIMIT 10');
+        conversationDetail = getConversationDetail.all(conversation_id);
+        conversationDetail.push(newMessages[0]);
+        console.log('查询会话ID为 ', conversation_id, ' 的消息数据');
+    }
 
     try {
+        // 连接MCP服务
         const mcpClient = await createMCPClient({
             transport: {
                 type: 'http',
@@ -50,12 +164,201 @@ const agentVercel = async (req, res) => {
         //     }
         // })
 
+        // console.log('传入上下文', JSON.stringify(newMessages));
+        // console.log('查询上下文', JSON.stringify(conversationDetail));
+
+        // 声明要发送给模型的上下文
+        const messages = [];
+        let tempContent = [];
+        for(let message of conversationDetail) { // 遍历要处理的消息列表
+            if(message.role === 'user') {
+                console.log('user:', message);
+                if(tempContent.length) {
+                    messages.push({
+                        role: 'assistant',
+                        content: tempContent
+                    });
+                    tempContent = [];
+                }
+                messages.push({
+                    role: 'user',
+                    content: [
+                        { type: 'text', text: message.content }
+                    ]
+                })
+            } else if (message.role === 'assistant') {
+                console.log('assistant:', message);
+                const messagesList = JSON.parse(message.content);
+                for(let content of messagesList) {
+                    console.log('遍历存储的系统消息：', content);
+                    if(content.type === 'text') {
+                        tempContent.push({ type: 'text', text: content.text });
+                    } else if(content.type === 'tool-call') {
+                        tempContent.push({ type: content.type, toolCallId: content.toolCallId, toolName: content.toolName, input: content.input });
+                    } else if(content.type === 'tool-result') {
+                        if(tempContent.length) {
+                            messages.push({
+                                role: 'assistant',
+                                content: tempContent
+                            });
+                            tempContent = [];
+                        }
+                        messages.push({
+                            role: 'tool',
+                            content: [
+                                { type: content.type, toolCallId: content.toolCallId, toolName: content.toolName, output: { type: 'json', value: content.output } }
+                            ]
+                        })
+                    }
+                }
+//{"role":"assistant","content":[{"type":"tool-call","toolCallId":"call_d1504dc20ec4413da7831c35","toolName":"get_time","input":{}}]},
+//{"role":"tool","content":[{"type":"tool-result","toolCallId":"call_d1504dc20ec4413da7831c35","toolName":"get_time","output":{"type":"json","value":{"content":[{"type":"text","text":"2026/12/15 18:38:07"}],"isError":false}}}]}
+            }
+        }
+
+        console.log('Vercel AI SDK传输的上下文：', oldMessages, JSON.stringify(oldMessages));
+        console.log('处理后查询上下文：', messages, JSON.stringify(messages));
+
+        // event.content
+        // [
+        //     {
+        //         type: 'reasoning',
+        //         text: 'The user wants to test two tool calls at once. Make two independent calls. For example, get_time and get_longlat (Beijing).',
+        //         providerMetadata: undefined
+        //     },
+        //     {
+        //         type: 'text',
+        //         text: '好的，我将同时调用两个独立的工具进行测试：获取当前时间和查询北京的经纬度。',
+        //         providerMetadata: undefined
+        //     },
+        //     {
+        //         type: 'tool-call',
+        //         toolCallId: 'call_f60e06ca877842e6b2fa5306',
+        //         toolName: 'get_time',
+        //         input: {},
+        //         providerExecuted: undefined,
+        //         providerMetadata: undefined,
+        //         toolMetadata: {clientName: 'ai-sdk-mcp-client', toolName: 'get_time'},
+        //         dynamic: true,
+        //         title: undefined
+        //     },
+        //     {
+        //         type: 'tool-call',
+        //         toolCallId: 'call_8f947d1e516f44559cb60e2c',
+        //         toolName: 'get_longlat',
+        //         input: {cityName: '北京'},
+        //         providerExecuted: undefined,
+        //         providerMetadata: undefined,
+        //         toolMetadata: {clientName: 'ai-sdk-mcp-client', toolName: 'get_longlat'},
+        //         dynamic: true,
+        //         title: undefined
+        //     },
+        //     {
+        //         type: 'tool-result',
+        //         toolCallId: 'call_f60e06ca877842e6b2fa5306',
+        //         toolName: 'get_time',
+        //         input: {},
+        //         output: {content: [Array], isError: false},
+        //         dynamic: true,
+        //         toolMetadata: {clientName: 'ai-sdk-mcp-client', toolName: 'get_time'}
+        //     },
+        //     {
+        //         type: 'tool-result',
+        //         toolCallId: 'call_8f947d1e516f44559cb60e2c',
+        //         toolName: 'get_longlat',
+        //         input: {cityName: '北京'},
+        //         output: {content: [Array], isError: false},
+        //         dynamic: true,
+        //         toolMetadata: {clientName: 'ai-sdk-mcp-client', toolName: 'get_longlat'}
+        //     },
+        //     {
+        //         type: 'reasoning',
+        //         text: 'Please report the results concisely.',
+        //         providerMetadata: undefined
+        //     },
+        //     {
+        //         type: 'text',
+        //         text: '两个工具已成功并行调用，测试结果如下：\n' +
+        //             '\n' +
+        //             '**1. 获取当前时间（get_time）**\n' +
+        //             '- 当前时间：2026年12月16日 10:17:20（东八区）\n' +
+        //             '\n' +
+        //             '**2. 获取城市经纬度（get_longlat）**\n' +
+        //             '- 城市：北京（中国）\n' +
+        //             '- 纬度：39.9075\n' +
+        //             '- 经度：116.39723\n' +
+        //             '- 海拔：49 米\n' +
+        //             '- 时区：Asia/Shanghai\n' +
+        //             '\n' +
+        //             '✅ 测试通过：两个无依赖关系的工具调用已在同一批次中一次性完成，均正常返回结果。',
+        //         providerMetadata: undefined
+        //     }
+        // ]
+
+        // 关于模型思考内容是否要保留在上下文中
+        // claude、qwen、GLM 默认不保留，但可以选择保留，会增加上下文长度
+        // deepseek 上下文中不保留思考过程，但会保留工具调用的思考过程
+        // kimi 部分模型必须保留，但更多是选择保留，默认关闭
+        // minimax 强调必须保留思考过程
+        // 因此考虑保留工具调用及其思考，去除这之外的所有思考过程
+
         // 流式输出
         const result = streamText({
             model: alibaba ('qwen4-max'),
-            prompt: question,
             tools: tools,
-            stopWhen: stepCountIs(5)
+            stopWhen: stepCountIs(5),
+            messages,
+
+            onFinish: async (event) => {
+                console.log(event.content, event.text);
+                const usage = event.usage; // totalUsage
+                console.log("输入token：", usage.inputTokens, " 命中缓存：", usage.inputTokenDetails.cacheReadTokens, " 未命中缓存：", usage.inputTokenDetails.noCacheTokens);
+                console.log("输出token：", usage.outputTokens, " 输出文本token：", usage.outputTokenDetails.textTokens, " 思考消耗token：", usage.outputTokenDetails.reasoningTokens);
+                console.log("总消耗token：", usage.totalTokens);
+
+                const response = await getEmbedding(event.text);
+                console.log(response);
+
+                const insertMessage = db.prepare('INSERT INTO messages (conversation_id, role, content) VALUES (?, ?, ?)');
+
+                const saveMessages = db.transaction((conversation_id, question, answer) => {
+                    insertMessage.run(conversation_id, 'user', question);
+                    insertMessage.run(conversation_id, 'assistant', answer);
+                });
+
+                const answer = event.content.filter(chunk => {
+                    if(chunk.type !== 'reasoning') return chunk;
+                })
+
+                try {
+                    console.log('即将保存消息：', conversation_id, question, JSON.stringify(answer))
+                    saveMessages(conversation_id, question, JSON.stringify(answer));
+                    console.log('消息保存成功', conversation_id, question, JSON.stringify(answer));
+                } catch(error) {
+                    console.log('出错了', error)
+                }
+
+                // 首次运行需创建索引
+                // if (!(await docs.isIndexCreated())) {
+                //     await docs.createIndex();
+                // }
+
+                // 4. 更新与删除 (Update & Delete)
+                // const updateConv = db.prepare('UPDATE conversations SET title = ? WHERE id = ?');
+                // updateConv.run('重构登录模块的对话(已完成)', 1);
+
+                // 存入消息
+                // await docs.upsertDocument(`doc://${ulid()}`, event.text, {
+                //     conversation_id: , // 会话ID
+                //     role: 'user', // 发送人
+                //     timestamp: new Date(), // 时间戳
+                //     content_type: 'text', // 类型
+                // });
+
+                // 语义检索
+                // const results = await docs.queryDocuments('查找斐波那契数列的实现', { maxDocuments: 3 });
+                // console.log(results[0].document);
+            }
         })
 
         // 已废弃
@@ -177,4 +480,4 @@ const agentChat = async (req, res) => {
     })
 }
 
-export {agentHealth, agentChat, agentVercel};
+export {agentHealth, agentChat, agentVercel, agentConversation, agentConversationDetail};

@@ -2,3 +2,6 @@ packages:
   - 'client'
   - 'server'
   - 'mcp'
+allowBuilds:
+  better-sqlite3: false
+  protobufjs: false

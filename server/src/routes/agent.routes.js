@@ -1,5 +1,5 @@
 import route from "express";
-import {agentHealth, agentChat, agentVercel, agentConversation, agentConversationDetail} from "../controllers/agent.controller.js";
+import {agentHealth, agentChat, agentVercel, agentConversation, agentConversationDetail, agentConversationCreate} from "../controllers/agent.controller.js";
 
 const router = route();
 
@@ -8,6 +8,7 @@ router.post("/chat", agentChat);
 
 router.post("/vercel", agentVercel);
 router.get("/conversation", agentConversation);
-router.post("/conversationDetail", agentConversationDetail)
+router.post("/conversationDetail", agentConversationDetail);
+router.post("/create", agentConversationCreate);
 
 export default router;

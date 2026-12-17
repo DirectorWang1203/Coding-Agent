@@ -1,9 +1,7 @@
 {
+  "include": ["src/**/*"],
   "compilerOptions": {
-    "baseUrl": ".",
-    "paths": {
-      "@/*": ["./src/*"]
-    }
+
   },
   "files": [],
   "references": [

@@ -3,3 +3,12 @@
 node_modules/
 
 .env
+
+# SQLite 数据库文件
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+./vectra_db

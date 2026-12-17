@@ -10,9 +10,18 @@ import { createMCPClient } from '@ai-sdk/mcp';
 import vectra from 'vectra';
 import { OllamaEmbeddings } from '@langchain/ollama';
 
-import {ulid} from 'ulid';
-
 import db from '../db.js';
+
+import { LocalIndex } from 'vectra';
+import path from 'node:path';
+
+// 初始化本地索引，指定数据存储的文件夹路径
+const indexPath = path.join(process.cwd(), 'vectra_db');
+const index = new LocalIndex(indexPath);
+if (!(await index.isIndexCreated())) {
+    await index.createIndex();
+    console.log("Vectra索引创建成功");
+}
 
 const { LocalDocumentIndex } = vectra;
 
@@ -36,10 +45,10 @@ const bgem3 = new OpenAI({
 
 // 初始化本地索引，并接入 Ollama bge-m3
 const docs = new LocalDocumentIndex({
-    folderPath: './my-code-index', // 数据存储在本地文件夹
+    folderPath: './vectorDB', // 数据存储在本地文件夹
     embeddings: new OllamaEmbeddings({
         model: 'bge-m3',
-        baseUrl: 'http://localhost:11434'
+        baseUrl: 'http://localhost:11434/v1'
     })
 });
 
@@ -55,6 +64,55 @@ async function getEmbedding(text) {
         console.error("调用失败:", error);
     }
 }
+
+// 查询向量数据库
+const searchVectraDB = async (query) => {
+    console.log(`正在检索: "${query}"...`);
+
+    const queryVector = await getEmbedding(query);
+
+    const results = await index.queryItems(queryVector, query, 3); // 取最相似的 3 条
+
+    if (results.length > 0) {
+        console.log("检索结果:");
+        for (const result of results) {
+            // result.score 是余弦相似度，0~1 之间，越接近 1 越相似
+            console.log(`相似度: ${result.score.toFixed(4)}`);
+            console.log(`内容: ${result.item.metadata.text}`);
+            console.log(`元数据: ${JSON.stringify(result.item.metadata)}`);
+            console.log("---");
+        }
+    } else {
+        console.log("未找到相关数据");
+    }
+};
+
+// const safeSearch = async (userQuery) => {
+//     // 1. 获取向量
+//     const response = await fetch('http://localhost:11434/api/embed', {
+//         method: 'POST',
+//         headers: { 'Content-Type': 'application/json' },
+//         body: JSON.stringify({ model: 'bge-m3', input: userQuery, keep_alive: -1 })
+//     });
+//     const data = await response.json();
+//
+//     // 2. 强制提取并校验
+//     let queryVector = data.embeddings?.[0] || data.embedding;
+//
+//     if (!Array.isArray(queryVector) || queryVector.length !== 1024) {
+//         console.error("❌ Ollama 返回的向量格式异常:", data);
+//         return;
+//     }
+//
+//     // 3. 过滤掉可能存在的 NaN
+//     queryVector = queryVector.map(v => isNaN(v) ? 0 : v);
+//
+//     // 4. 执行查询
+//     const results = await index.queryItems(queryVector, userQuery, 5);
+//     console.log(`✅ 查询成功，第一条相似度: ${results[0]?.score}`);
+// };
+//
+// await safeSearch("大肥鱼");
 
 // 会话列表查询接口
 const agentConversation = async (req, res) => {
@@ -104,37 +162,56 @@ const agentConversationDetail = async (req, res) => {
     }
 }
 
+// 创建新会话
+const agentConversationCreate = async (req, res) => {
+    try {
+        const { question } = req.body;
+
+        // 新会话入库，传入标题
+        const insertConversation = db.prepare('INSERT INTO conversations (title) VALUES (?)');
+        const conversation = insertConversation.run(question);
+
+        // 返回会话ID
+        res.json({
+            code: 200,
+            data: {
+                message: '会话创建成功',
+                conversation_id: conversation.lastInsertRowid
+            }
+        })
+    } catch(error) {
+        res.json({
+            code: 500,
+            data: {
+                message: JSON.stringify(error)
+            }
+        })
+    }
+}
+
 // Vercel AI SDK 调用接口
 const agentVercel = async (req, res) => {
     const { id, messages, conversation_id:cid, question } = req.body;
 
     // [{"role":"user","content":[{"type":"text","text":"测试一个工具"}]}]
 
+    await searchVectraDB(question);
+
     let conversation_id = cid;
     let conversationDetail = [];
 
-    const oldMessages = await convertToModelMessages(messages);
+    // const oldMessages = await convertToModelMessages(messages);
 
-    const newMessages = [{ role: 'user', content: question }];
+    const newMessage = [{ role: 'user', content: [{ type: 'text', text: question }] }];
 
     // console.log('id:', id, 'messages:', JSON.stringify(newMessages), newMessages[0]);
 
-    if(!conversation_id) {
-        // 新会话入库，传入标题
-        const insertConversation = db.prepare('INSERT INTO conversations (title) VALUES (?)');
-        const conversation = insertConversation.run(question);
-
-        // 返回会话ID
-        conversation_id = conversation.lastInsertRowid;
-        conversationDetail = newMessages;
-        console.log('新建会话，会话ID：', conversation_id);
-    } else {
-        // 通过会话ID查询过往对话数据，限制五轮
-        const getConversationDetail = db.prepare('SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at ASC LIMIT 10');
-        conversationDetail = getConversationDetail.all(conversation_id);
-        conversationDetail.push(newMessages[0]);
-        console.log('查询会话ID为 ', conversation_id, ' 的消息数据');
-    }
+    // 通过会话ID查询过往对话数据，限制五轮
+    const getConversationDetail = db.prepare('SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at ASC LIMIT 10');
+    conversationDetail = getConversationDetail.all(conversation_id);
+    conversationDetail = conversationDetail.map(detail => detail.content);
+    conversationDetail.push(JSON.stringify(newMessage));
+    console.log('查询会话ID为 ', conversation_id, ' 的消息数据');
 
     try {
         // 连接MCP服务
@@ -167,56 +244,62 @@ const agentVercel = async (req, res) => {
         // console.log('传入上下文', JSON.stringify(newMessages));
         // console.log('查询上下文', JSON.stringify(conversationDetail));
 
-        // 声明要发送给模型的上下文
+        // 声明要发送给模型的上下文，拼接版，不要这个，已经被Vercel AI SDK处理好了，不需要手动拼接
+//         const messages = [];
+//         let tempContent = [];
+//         for(let message of conversationDetail) { // 遍历要处理的消息列表
+//             if(message.role === 'user') {
+//                 console.log('user:', message);
+//                 if(tempContent.length) {
+//                     messages.push({
+//                         role: 'assistant',
+//                         content: tempContent
+//                     });
+//                     tempContent = [];
+//                 }
+//                 messages.push({
+//                     role: 'user',
+//                     content: [
+//                         { type: 'text', text: message.content }
+//                     ]
+//                 })
+//             } else if (message.role === 'assistant') {
+//                 console.log('assistant:', message);
+//                 const messagesList = JSON.parse(message.content);
+//                 for(let content of messagesList) {
+//                     console.log('遍历存储的系统消息：', content);
+//                     if(content.type === 'text') {
+//                         tempContent.push({ type: 'text', text: content.text });
+//                     } else if(content.type === 'tool-call') {
+//                         tempContent.push({ type: content.type, toolCallId: content.toolCallId, toolName: content.toolName, input: content.input });
+//                     } else if(content.type === 'tool-result') {
+//                         if(tempContent.length) {
+//                             messages.push({
+//                                 role: 'assistant',
+//                                 content: tempContent
+//                             });
+//                             tempContent = [];
+//                         }
+//                         messages.push({
+//                             role: 'tool',
+//                             content: [
+//                                 { type: content.type, toolCallId: content.toolCallId, toolName: content.toolName, output: { type: 'json', value: content.output } }
+//                             ]
+//                         })
+//                     }
+//                 }
+// //{"role":"assistant","content":[{"type":"tool-call","toolCallId":"call_d1504dc20ec4413da7831c35","toolName":"get_time","input":{}}]},
+// //{"role":"tool","content":[{"type":"tool-result","toolCallId":"call_d1504dc20ec4413da7831c35","toolName":"get_time","output":{"type":"json","value":{"content":[{"type":"text","text":"2026/12/15 18:38:07"}],"isError":false}}}]}
+//             }
+//         }
+
+        console.log(conversationDetail);
         const messages = [];
-        let tempContent = [];
-        for(let message of conversationDetail) { // 遍历要处理的消息列表
-            if(message.role === 'user') {
-                console.log('user:', message);
-                if(tempContent.length) {
-                    messages.push({
-                        role: 'assistant',
-                        content: tempContent
-                    });
-                    tempContent = [];
-                }
-                messages.push({
-                    role: 'user',
-                    content: [
-                        { type: 'text', text: message.content }
-                    ]
-                })
-            } else if (message.role === 'assistant') {
-                console.log('assistant:', message);
-                const messagesList = JSON.parse(message.content);
-                for(let content of messagesList) {
-                    console.log('遍历存储的系统消息：', content);
-                    if(content.type === 'text') {
-                        tempContent.push({ type: 'text', text: content.text });
-                    } else if(content.type === 'tool-call') {
-                        tempContent.push({ type: content.type, toolCallId: content.toolCallId, toolName: content.toolName, input: content.input });
-                    } else if(content.type === 'tool-result') {
-                        if(tempContent.length) {
-                            messages.push({
-                                role: 'assistant',
-                                content: tempContent
-                            });
-                            tempContent = [];
-                        }
-                        messages.push({
-                            role: 'tool',
-                            content: [
-                                { type: content.type, toolCallId: content.toolCallId, toolName: content.toolName, output: { type: 'json', value: content.output } }
-                            ]
-                        })
-                    }
-                }
-//{"role":"assistant","content":[{"type":"tool-call","toolCallId":"call_d1504dc20ec4413da7831c35","toolName":"get_time","input":{}}]},
-//{"role":"tool","content":[{"type":"tool-result","toolCallId":"call_d1504dc20ec4413da7831c35","toolName":"get_time","output":{"type":"json","value":{"content":[{"type":"text","text":"2026/12/15 18:38:07"}],"isError":false}}}]}
-            }
+        for(let message of conversationDetail) {
+            messages.push(...JSON.parse(message));
         }
 
-        console.log('Vercel AI SDK传输的上下文：', oldMessages, JSON.stringify(oldMessages));
+        // console.log('Vercel AI SDK传输的上下文：', oldMessages, JSON.stringify(oldMessages));
         console.log('处理后查询上下文：', messages, JSON.stringify(messages));
 
         // event.content
@@ -308,52 +391,48 @@ const agentVercel = async (req, res) => {
             tools: tools,
             stopWhen: stepCountIs(5),
             messages,
-
             onFinish: async (event) => {
+                console.log('UIMessages：', event.responseMessages);
                 console.log(event.content, event.text);
                 const usage = event.usage; // totalUsage
                 console.log("输入token：", usage.inputTokens, " 命中缓存：", usage.inputTokenDetails.cacheReadTokens, " 未命中缓存：", usage.inputTokenDetails.noCacheTokens);
                 console.log("输出token：", usage.outputTokens, " 输出文本token：", usage.outputTokenDetails.textTokens, " 思考消耗token：", usage.outputTokenDetails.reasoningTokens);
                 console.log("总消耗token：", usage.totalTokens);
 
+                const insertMessage = db.prepare('INSERT INTO messages (conversation_id, role, content) VALUES (?, ?, ?)');
+                const saveMessages = db.transaction((conversation_id, userMessage, aiMessage) => {
+                    insertMessage.run(conversation_id, 'user', userMessage);
+                    insertMessage.run(conversation_id, 'assistant', aiMessage);
+                });
+
+                // 向量化数据
                 const response = await getEmbedding(event.text);
                 console.log(response);
 
-                const insertMessage = db.prepare('INSERT INTO messages (conversation_id, role, content) VALUES (?, ?, ?)');
-
-                const saveMessages = db.transaction((conversation_id, question, answer) => {
-                    insertMessage.run(conversation_id, 'user', question);
-                    insertMessage.run(conversation_id, 'assistant', answer);
-                });
-
-                const answer = event.content.filter(chunk => {
-                    if(chunk.type !== 'reasoning') return chunk;
-                })
-
+                // UIMessage入库
                 try {
-                    console.log('即将保存消息：', conversation_id, question, JSON.stringify(answer))
-                    saveMessages(conversation_id, question, JSON.stringify(answer));
-                    console.log('消息保存成功', conversation_id, question, JSON.stringify(answer));
+                    console.log('即将保存消息：', conversation_id, newMessage, event.responseMessages);
+                    saveMessages(conversation_id, JSON.stringify(newMessage), JSON.stringify(event.responseMessages));
+                    console.log('消息保存成功', conversation_id, newMessage, event.responseMessages);
                 } catch(error) {
-                    console.log('出错了', error)
+                    console.log('出错了', error);
                 }
 
-                // 首次运行需创建索引
-                // if (!(await docs.isIndexCreated())) {
-                //     await docs.createIndex();
-                // }
+                await index.insertItem({
+                    vector: response,
+                    metadata: {
+                        conversation_id,
+                        text: event.text,
+                        source: 'ollama_bge_m3',
+                        timestamp: new Date()
+                    }
+                });
 
-                // 4. 更新与删除 (Update & Delete)
+                console.log("向量数据已成功存入Vectra");
+
+                // 更新删除
                 // const updateConv = db.prepare('UPDATE conversations SET title = ? WHERE id = ?');
                 // updateConv.run('重构登录模块的对话(已完成)', 1);
-
-                // 存入消息
-                // await docs.upsertDocument(`doc://${ulid()}`, event.text, {
-                //     conversation_id: , // 会话ID
-                //     role: 'user', // 发送人
-                //     timestamp: new Date(), // 时间戳
-                //     content_type: 'text', // 类型
-                // });
 
                 // 语义检索
                 // const results = await docs.queryDocuments('查找斐波那契数列的实现', { maxDocuments: 3 });
@@ -480,4 +559,4 @@ const agentChat = async (req, res) => {
     })
 }
 
-export {agentHealth, agentChat, agentVercel, agentConversation, agentConversationDetail};
+export {agentHealth, agentChat, agentVercel, agentConversation, agentConversationDetail, agentConversationCreate};

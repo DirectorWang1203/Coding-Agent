@@ -7,7 +7,7 @@ db.pragma('foreign_keys = ON');
 // 开启 WAL 模式，大幅提升并发读写性能（Agent 频繁写入时必备）
 db.pragma('journal_mode = WAL');
 
-// 1. 创建会话表
+// 创建会话表
 db.exec(`
   CREATE TABLE IF NOT EXISTS conversations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -16,7 +16,7 @@ db.exec(`
   )
 `);
 
-// 2. 创建消息表
+// 创建消息表
 db.exec(`
   CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

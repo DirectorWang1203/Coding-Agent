@@ -1,14 +1,10 @@
 import {OpenAI} from "openai";
 import {toolLists, toolNames, tools, vercelTools} from "./tools/tools.js";
-import fs from "node:fs/promises";
 
 import {createUIMessageStreamResponse, convertToModelMessages, generateText, stepCountIs, streamText, toUIMessageStream} from 'ai';
 import { createAlibaba } from '@ai-sdk/alibaba';
 
 import { createMCPClient } from '@ai-sdk/mcp';
-
-import vectra from 'vectra';
-import { OllamaEmbeddings } from '@langchain/ollama';
 
 import db from '../db.js';
 
@@ -22,8 +18,6 @@ if (!(await index.isIndexCreated())) {
     await index.createIndex();
     console.log("Vectra索引创建成功");
 }
-
-const { LocalDocumentIndex } = vectra;
 
 // openai实例化
 const host = new OpenAI({
@@ -41,15 +35,6 @@ const alibaba = createAlibaba({
 const bgem3 = new OpenAI({
     baseURL: "http://localhost:11434/v1",
     apiKey: "ollama"
-});
-
-// 初始化本地索引，并接入 Ollama bge-m3
-const docs = new LocalDocumentIndex({
-    folderPath: './vectorDB', // 数据存储在本地文件夹
-    embeddings: new OllamaEmbeddings({
-        model: 'bge-m3',
-        baseUrl: 'http://localhost:11434/v1'
-    })
 });
 
 // 向量化函数
@@ -80,39 +65,13 @@ const searchVectraDB = async (query) => {
             console.log(`相似度: ${result.score.toFixed(4)}`);
             console.log(`内容: ${result.item.metadata.text}`);
             console.log(`元数据: ${JSON.stringify(result.item.metadata)}`);
-            console.log("---");
         }
     } else {
         console.log("未找到相关数据");
     }
-};
 
-// const safeSearch = async (userQuery) => {
-//     // 1. 获取向量
-//     const response = await fetch('http://localhost:11434/api/embed', {
-//         method: 'POST',
-//         headers: { 'Content-Type': 'application/json' },
-//         body: JSON.stringify({ model: 'bge-m3', input: userQuery, keep_alive: -1 })
-//     });
-//     const data = await response.json();
-//
-//     // 2. 强制提取并校验
-//     let queryVector = data.embeddings?.[0] || data.embedding;
-//
-//     if (!Array.isArray(queryVector) || queryVector.length !== 1024) {
-//         console.error("❌ Ollama 返回的向量格式异常:", data);
-//         return;
-//     }
-//
-//     // 3. 过滤掉可能存在的 NaN
-//     queryVector = queryVector.map(v => isNaN(v) ? 0 : v);
-//
-//     // 4. 执行查询
-//     const results = await index.queryItems(queryVector, userQuery, 5);
-//     console.log(`✅ 查询成功，第一条相似度: ${results[0]?.score}`);
-// };
-//
-// await safeSearch("大肥鱼");
+    return results;
+};
 
 // 会话列表查询接口
 const agentConversation = async (req, res) => {
@@ -193,9 +152,10 @@ const agentConversationCreate = async (req, res) => {
 const agentVercel = async (req, res) => {
     const { id, messages, conversation_id:cid, question } = req.body;
 
-    // [{"role":"user","content":[{"type":"text","text":"测试一个工具"}]}]
+    // 获取从向量库中查询到的数据，限制3条，目前存储格式有问题，尚待优化
+    const vecMessages = await searchVectraDB(question);
 
-    await searchVectraDB(question);
+    console.log(vecMessages);
 
     let conversation_id = cid;
     let conversationDetail = [];
@@ -203,8 +163,6 @@ const agentVercel = async (req, res) => {
     // const oldMessages = await convertToModelMessages(messages);
 
     const newMessage = [{ role: 'user', content: [{ type: 'text', text: question }] }];
-
-    // console.log('id:', id, 'messages:', JSON.stringify(newMessages), newMessages[0]);
 
     // 通过会话ID查询过往对话数据，限制五轮
     const getConversationDetail = db.prepare('SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at ASC LIMIT 10');
@@ -392,7 +350,7 @@ const agentVercel = async (req, res) => {
             stopWhen: stepCountIs(5),
             messages,
             onFinish: async (event) => {
-                console.log('UIMessages：', event.responseMessages);
+                console.log('UIMessages：', event.responseMessages, JSON.stringify(event.responseMessages));
                 console.log(event.content, event.text);
                 const usage = event.usage; // totalUsage
                 console.log("输入token：", usage.inputTokens, " 命中缓存：", usage.inputTokenDetails.cacheReadTokens, " 未命中缓存：", usage.inputTokenDetails.noCacheTokens);

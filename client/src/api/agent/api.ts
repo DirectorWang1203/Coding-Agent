@@ -24,9 +24,10 @@ const postAgentGetConversationDetail = async function(conversation_id:number) {
 }
 
 // 创建会话
-const postAgentCreateConversation = async function(question:string) {
+const postAgentCreateConversation = async function(question:string, state:string) {
     const response = await post('/agent/create', {
-        question
+        question,
+        state
     })
     
     return response;

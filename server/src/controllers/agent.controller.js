@@ -11,6 +11,8 @@ import db from '../db.js';
 import { LocalIndex } from 'vectra';
 import path from 'node:path';
 
+const modelName = 'qwen4-35b-a3b';
+
 // 初始化本地索引，指定数据存储的文件夹路径
 const indexPath = path.join(process.cwd(), 'vectra_db');
 const index = new LocalIndex(indexPath);
@@ -159,17 +161,24 @@ const agentVercel = async (req, res) => {
 
     let conversation_id = cid;
     let conversationDetail = [];
+    let conversationSQL = [];
 
     // const oldMessages = await convertToModelMessages(messages);
 
     const newMessage = [{ role: 'user', content: [{ type: 'text', text: question }] }];
 
-    // 通过会话ID查询过往对话数据，限制五轮
-    const getConversationDetail = db.prepare('SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at ASC LIMIT 10');
-    conversationDetail = getConversationDetail.all(conversation_id);
-    conversationDetail = conversationDetail.map(detail => detail.content);
+    // 通过会话ID查询过往对话数据，限制未被摘要过的消息
+    const getConversationDetail = db.prepare('SELECT * FROM messages WHERE conversation_id = ? AND summarized = 0 ORDER BY created_at ASC');
+    conversationSQL = getConversationDetail.all(conversation_id);
+    console.log('查询结果：', conversationSQL);
+    conversationDetail = conversationSQL.map(detail => detail.content);
     conversationDetail.push(JSON.stringify(newMessage));
-    console.log('查询会话ID为 ', conversation_id, ' 的消息数据');
+    // console.log('查询会话ID为 ', conversation_id, ' 的消息数据');
+
+    // 通过会话ID查询摘要
+    const getSummary = db.prepare('SELECT * FROM summary WHERE conversation_id = ? ORDER BY id DESC LIMIT 1');
+    const summary = getSummary.all(conversation_id);
+    console.log('summary: ', summary);
 
     try {
         // 连接MCP服务
@@ -181,23 +190,6 @@ const agentVercel = async (req, res) => {
         });
 
         const tools = await mcpClient.tools();
-
-        // 直接输出
-        // const { text, usage, finishReason, toolCalls, toolResults, steps } = await generateText({
-        //     model: alibaba ('qwen4-max'),
-        //     prompt: question,
-        //     tools: vercelTools,
-        //     stopWhen: stepCountIs(5)
-        // });
-        //
-        // res.json({
-        //     code: 200,
-        //     data: {
-        //         text,
-        //         usage,
-        //         steps
-        //     }
-        // })
 
         // console.log('传入上下文', JSON.stringify(newMessages));
         // console.log('查询上下文', JSON.stringify(conversationDetail));
@@ -251,7 +243,7 @@ const agentVercel = async (req, res) => {
 //             }
 //         }
 
-        console.log(conversationDetail);
+        // console.log(conversationDetail);
         const messages = [];
         for(let message of conversationDetail) {
             messages.push(...JSON.parse(message));
@@ -345,33 +337,45 @@ const agentVercel = async (req, res) => {
 
         // 流式输出
         const result = streamText({
-            model: alibaba ('qwen4-max'),
+            model: alibaba (modelName),
             tools: tools,
             stopWhen: stepCountIs(5),
+            system: `
+                        # 身份
+                        你是一个专业的 AI 智能体。
+                        你需要遵循以下工作流：
+                        1. 分析用户需求
+                        2. 调用相关工具
+                        3. 给出最终回复
+                        
+                        # 过往对话摘要（不包括现有上下文）
+                        ${summary[0]?.content}
+                    `,
             messages,
             onFinish: async (event) => {
-                console.log('UIMessages：', event.responseMessages, JSON.stringify(event.responseMessages));
-                console.log(event.content, event.text);
+                // console.log('UIMessages：', event.responseMessages, JSON.stringify(event.responseMessages));
+                // console.log(event.content, event.text);
                 const usage = event.usage; // totalUsage
+                console.log('usage', usage);
                 console.log("输入token：", usage.inputTokens, " 命中缓存：", usage.inputTokenDetails.cacheReadTokens, " 未命中缓存：", usage.inputTokenDetails.noCacheTokens);
                 console.log("输出token：", usage.outputTokens, " 输出文本token：", usage.outputTokenDetails.textTokens, " 思考消耗token：", usage.outputTokenDetails.reasoningTokens);
                 console.log("总消耗token：", usage.totalTokens);
 
-                const insertMessage = db.prepare('INSERT INTO messages (conversation_id, role, content) VALUES (?, ?, ?)');
-                const saveMessages = db.transaction((conversation_id, userMessage, aiMessage) => {
-                    insertMessage.run(conversation_id, 'user', userMessage);
-                    insertMessage.run(conversation_id, 'assistant', aiMessage);
+                const insertMessage = db.prepare('INSERT INTO messages (conversation_id, role, content, token_count, input_tokens, output_tokens, cache_read_tokens) VALUES (?, ?, ?, ?, ?, ?, ?)');
+                const saveMessages = db.transaction((conversation_id, userMessage, aiMessage, usage) => {
+                    insertMessage.run(conversation_id, 'user', userMessage, usage.totalTokens, usage.inputTokens, usage.outputTokens, usage.inputTokenDetails.cacheReadTokens);
+                    insertMessage.run(conversation_id, 'assistant', aiMessage, usage.totalTokens, usage.inputTokens, usage.outputTokens, usage.inputTokenDetails.cacheReadTokens);
                 });
 
                 // 向量化数据
                 const response = await getEmbedding(event.text);
-                console.log(response);
+                // console.log(response);
 
                 // UIMessage入库
                 try {
-                    console.log('即将保存消息：', conversation_id, newMessage, event.responseMessages);
-                    saveMessages(conversation_id, JSON.stringify(newMessage), JSON.stringify(event.responseMessages));
-                    console.log('消息保存成功', conversation_id, newMessage, event.responseMessages);
+                    // console.log('即将保存消息：', conversation_id, newMessage, event.responseMessages);
+                    saveMessages(conversation_id, JSON.stringify(newMessage), JSON.stringify(event.responseMessages), usage);
+                    // console.log('消息保存成功', conversation_id, newMessage, event.responseMessages);
                 } catch(error) {
                     console.log('出错了', error);
                 }
@@ -388,13 +392,102 @@ const agentVercel = async (req, res) => {
 
                 console.log("向量数据已成功存入Vectra");
 
-                // 更新删除
-                // const updateConv = db.prepare('UPDATE conversations SET title = ? WHERE id = ?');
-                // updateConv.run('重构登录模块的对话(已完成)', 1);
+                try {
+                    // 发现输入上下文超过限制
+                    if (usage.inputTokens >= 700000) {
+                        // 摘要并不需要小模型，直接让主模型带缓存做摘要，极致性价比
+                        // 使用小模型进行摘要，直接输出模式
+                        // const { text, usage, finishReason } = await generateText({
+                        //     model: alibaba('qwen4-35b-a3b'),
+                        //     prompt: `
+                        //                 # 角色
+                        //                 你是一个专业的对话摘要助手。
+                        //
+                        //                 # 任务
+                        //                 请阅读以下 JSON 格式的聊天记录，提取核心信息，并生成一段简明扼要的中文摘要。后六条数据无需摘要
+                        //
+                        //                 # 约束
+                        //                 1. 忽略无意义的寒暄（如“你好”、“在吗”）。
+                        //                 2. 重点总结用户提出的问题、核心诉求以及助手的最终解决方案。
+                        //                 3. 摘要必须客观，不要包含你的主观评论。
+                        //                 4. 字数控制在 100 字以内。
+                        //
+                        //                 # 输入数据
+                        //                 ${JSON.stringify(conversationDetail)}
+                        //             `
+                        // });
+                        // console.log('摘要后的文本：', text, usage);
 
-                // 语义检索
-                // const results = await docs.queryDocuments('查找斐波那契数列的实现', { maxDocuments: 3 });
-                // console.log(results[0].document);
+                        // 计算截取ID  目标ID < index
+                        let index = conversationSQL[conversationSQL.length - 1].id + 1;
+                        let sumToken = 0;
+                        for(let i = conversationSQL.length - 1 ; sumToken < 200000; i = i - 2 ) {
+                            sumToken = sumToken + conversationSQL[i].input_tokens - conversationSQL[i].cache_read_tokens;
+                            if(sumToken < 200000) {
+                                index = conversationSQL[i - 2]?.id ? conversationSQL[i - 2].id : conversationSQL.length;
+                            }
+                        }
+
+                        // 筛选摘要数据，去除近期对话消息
+                        let sumMessages = conversationSQL.filter(message => {
+                            if (message.id < index) {
+                                return message;
+                            }
+                        });
+
+                        // console.log('去除近期后的历史对话：', sumMessages);
+
+                        sumMessages = sumMessages.map(detail => detail.content);
+                        sumMessages.push(JSON.stringify([{role: 'user',
+                            content: [{
+                                type: 'text',
+                                text: '请基于以上所有对话内容，生成一份简洁的压缩摘要，保留关键决策和上下文。如果已有摘要，请根据新对话更新。'
+                            }]
+                        }]));
+
+                        // console.log('处理好后的历史对话：', sumMessages);
+
+                        const tempMessages = [];
+                        for (let message of sumMessages) {
+                            tempMessages.push(...JSON.parse(message));
+                        }
+
+                        console.log('摘要消息：', JSON.stringify(tempMessages));
+
+                        // 超出阈值，强制清理上下文，进行摘要
+                        const {text, usage:cumUsage} = await generateText({
+                            model: alibaba(modelName),
+                            system: `
+                                # 身份
+                                你是一个专业的 AI 智能体。
+                                你需要遵循以下工作流：
+                                1. 分析用户需求
+                                2. 调用相关工具
+                                3. 给出最终回复
+                                
+                                # 过往对话摘要（不包括现有上下文）
+                                ${summary[0]?.content}
+                            `,
+                            messages: tempMessages
+                        })
+
+                        console.log("输入token：", cumUsage.inputTokens, " 命中缓存：", cumUsage.inputTokenDetails.cacheReadTokens, " 未命中缓存：", cumUsage.inputTokenDetails.noCacheTokens);
+                        console.log("输出token：", cumUsage.outputTokens, " 输出文本token：", cumUsage.outputTokenDetails.textTokens, " 思考消耗token：", cumUsage.outputTokenDetails.reasoningTokens);
+                        console.log("总消耗token：", cumUsage.totalTokens);
+
+                        // 消息标志，表示已经做过摘要，后续的调用中不携带这些消息
+                        const insertSummary = db.prepare('INSERT INTO summary (conversation_id, content) VALUES (?, ?)');
+                        const updateMessages = db.prepare('UPDATE messages SET summarized = 1 WHERE conversation_id = ? AND id NOT IN (SELECT id FROM messages WHERE id >= ?)');
+                        db.transaction(conversation_id => {
+                            insertSummary.run(conversation_id, text);
+                            updateMessages.run(conversation_id, index);
+                        })(conversation_id);
+
+                        console.log('摘要内容：', text);
+                    }
+                } catch(error) {
+                    console.log('摘要出错：', error)
+                }
             }
         })
 

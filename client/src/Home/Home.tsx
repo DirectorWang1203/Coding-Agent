@@ -16,6 +16,8 @@ const Home = () => {
     
     const [oldMessages, setOldMessages] = useState([]);
     
+    const [provider, setProvider] = useState('deepseek');
+    
     const { messages, setMessages, sendMessage } = useChat({
         transport: new DefaultChatTransport({
             api: 'http://localhost:8080/agent/vercel'
@@ -196,6 +198,7 @@ const Home = () => {
                                                 body: {
                                                     conversation_id: response.data.conversation_id,
                                                     question,
+                                                    provider,
                                                     state: 'twistEngine'
                                                 }
                                             });
@@ -204,7 +207,8 @@ const Home = () => {
                                         sendMessage({ text: question }, {
                                             body: {
                                                 conversation_id: currentConversation,
-                                                question
+                                                question,
+                                                provider
                                             }
                                         });
                                     }
@@ -221,6 +225,17 @@ const Home = () => {
                                                    setQuestion(e.target.value);
                                                }}
                                         />
+                                        {/*<div className="dropdown dropdown-top dropdown-end">*/}
+                                        {/*    <div tabIndex={0} role="button" className="btn m-1 w-40 border-gray-500">{provider === 'deepseek' ? 'DeepSeek' : 'Qwen'}</div>*/}
+                                        {/*    <ul tabIndex={-1} className="dropdown-content menu bg-base-100 rounded-box z-1 w-60 p-2 shadow-sm">*/}
+                                        {/*        <li><a disabled={provider === 'deepseek'} onClick={() => setProvider('deepseek')}>DeepSeek</a></li>*/}
+                                        {/*        <li><a disabled={provider === 'alibaba'} onClick={() => setProvider('alibaba')}>Qwen</a></li>*/}
+                                        {/*    </ul>*/}
+                                        {/*</div>*/}
+                                        <select className="select select-ghost [&::picker(select)]:max-h-60 cursor-pointer w-60">
+                                            <option className={provider === 'deepseek' ? 'cursor-default' : 'cursor-pointer'} disabled={provider === 'deepseek'} selected={provider === 'deepseek'} onClick={() => setProvider('deepseek')}>DeepSeek</option>
+                                            <option className={provider === 'alibaba' ? 'cursor-default' : 'cursor-pointer'} disabled={provider === 'alibaba'} selected={provider === 'alibaba'} onClick={() => setProvider('alibaba')}>Qwen</option>
+                                        </select>
                                         <button disabled={!question} onClick={async () => {
                                             if(!currentConversation) {
                                                 const response = await postAgentCreateConversation(question, '');
@@ -230,7 +245,8 @@ const Home = () => {
                                                     sendMessage({ text: question }, {
                                                         body: {
                                                             conversation_id: response.data.conversation_id,
-                                                            question
+                                                            question,
+                                                            provider
                                                         }
                                                     });
                                                 }
@@ -238,7 +254,8 @@ const Home = () => {
                                                 sendMessage({ text: question }, {
                                                     body: {
                                                         conversation_id: currentConversation,
-                                                        question
+                                                        question,
+                                                        provider
                                                     }
                                                 });
                                             }

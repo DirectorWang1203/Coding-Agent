@@ -1,7 +1,6 @@
 import {OpenAI} from "openai";
 
 import {createUIMessageStreamResponse, generateText, stepCountIs, streamText, toUIMessageStream} from 'ai';
-import { createAlibaba } from '@ai-sdk/alibaba';
 
 import { createMCPClient } from '@ai-sdk/mcp';
 
@@ -12,9 +11,7 @@ import path from 'node:path';
 import calculateSummaryBoundary from "../components/calculateSummaryBoundary.js";
 import printUsage from "../components/printUsage.js";
 import diffMs from "../components/diffMs.js";
-
-// 全局定义模型名称
-const modelName = 'qwen4-35b-a3b';
+import {getModel} from "../lib/providers.js";
 
 // 初始化本地索引，指定数据存储的文件夹路径
 const indexPath = path.join(process.cwd(), 'vectra_db');
@@ -23,12 +20,6 @@ if (!(await index.isIndexCreated())) {
     await index.createIndex();
     console.log("Vectra索引创建成功");
 }
-
-// alibaba实例化
-const alibaba = createAlibaba({
-    apiKey: process.env.API_KEY,
-    baseURL: "https://maas.qianwenaiapi.com/compatible-mode/v1"
-})
 
 // bge-m3实例化 Embedding模型
 const bgem3 = new OpenAI({
@@ -62,14 +53,14 @@ const searchVectraDB = async (query) => {
         for (const result of results) {
             // result.score 是余弦相似度，0~1 之间，越接近 1 越相似
             console.log(`相似度: ${result.score.toFixed(4)}`);
-            console.log(`内容: ${result.item.metadata.text}`);
+            console.log(`内容: ${result.item.metadata.answer}`);
             console.log(`元数据: ${JSON.stringify(result.item.metadata)}`);
         }
     } else {
         console.log("未找到相关数据");
     }
 
-    return results;
+    return results.filter(result => result.score.toFixed(4) >=0.7);
 };
 
 // 会话列表查询接口
@@ -154,7 +145,11 @@ const agentConversationCreate = async (req, res) => {
 
 // Vercel AI SDK 调用接口
 const agentVercel = async (req, res) => {
-    const { conversation_id:cid, question, state } = req.body;
+    const { conversation_id:cid, question, state, provider } = req.body;
+
+    // 全局声明模型调用与模型名称，实时获取
+    const {model, modelName} = getModel(provider);
+    console.log('选择模型：', provider);
 
     // 获取从向量库中查询到的数据，限制3条，目前存储格式有问题，尚待优化
     const vecMessages = await searchVectraDB(question);
@@ -345,7 +340,7 @@ const agentVercel = async (req, res) => {
             const index = calculateSummaryBoundaryResult.index;
 
             const {text, usage:cumUsage} = await generateText({
-                model: alibaba(modelName),
+                model: model(modelName),
                 system: `
                             你是一个上下文管理器。请阅读以下对话历史，提取出：
                             1. 用户的核心目标
@@ -373,7 +368,7 @@ const agentVercel = async (req, res) => {
     } else {
         try {
             // 发现输入上下文超过限制
-            if (conversationSQL[conversationSQL.length - 1].inputTokens >= 250000) {
+            if (conversationSQL[conversationSQL.length - 1]?.inputTokens >= 250000) {
                 // 摘要并不需要小模型，直接让主模型带缓存做摘要，极致性价比
                 // 使用小模型进行摘要，直接输出模式
                 // const { text, usage, finishReason } = await generateText({
@@ -403,7 +398,7 @@ const agentVercel = async (req, res) => {
 
                 // 超出阈值，强制清理上下文，进行摘要
                 const {text, usage:cumUsage} = await generateText({
-                    model: alibaba(modelName),
+                    model: model(modelName),
                     system: `
                                 ${startMessage ? startMessage : "# 身份\n你是一个专业的 AI 智能体。\n你需要遵循以下工作流：\n1. 分析用户需求\n2. 调用相关工具\n3. 给出最终回复"}
 
@@ -433,7 +428,28 @@ const agentVercel = async (req, res) => {
     }
 
     conversationDetail = conversationSQL.map(detail => detail.content);
-    conversationDetail.push(JSON.stringify(newMessage));
+    let RAGMessage = JSON.parse(JSON.stringify(newMessage));
+    if(vecMessages.length) {
+        let tempMessage = '以下是本轮检索到的相关度最高的三轮过往对话：' +
+            '<retrieved_context>'
+        for(let i = 0; i < vecMessages.length; i++) {
+            const message = vecMessages[i];
+            tempMessage +=  '会话ID：' + message.item.metadata.conversation_id +
+                '标题：' + message.item.metadata.question +
+                '内容：' + message.item.metadata.answer +
+                '对话时间：' + message.item.metadata.timestamp
+        }
+        tempMessage +=  '</retrieved_context>' +
+            '检索内容使用规则：' +
+            '1.数据为RAG检索近似度大于等于0.7得出的三条，自行判断是否有有用的信息' +
+            '2.以回答用户问题为主，该信息仅作为回答用户问题的部分依据' +
+            '3.不要过分透露记录的相关信息，不要引用原文，可以换一个说法' +
+            '\n\n' +
+            '当前会话ID：' + conversation_id +
+            '用户问题：' + question;
+        RAGMessage[0].content[0].text = tempMessage;
+    }
+    conversationDetail.push(JSON.stringify(RAGMessage));
 
     // 刷新摘要
     summary = getSummary.all(conversation_id);
@@ -458,7 +474,7 @@ const agentVercel = async (req, res) => {
 
         // 流式输出
         const result = streamText({
-            model: alibaba (modelName),
+            model: model(modelName),
             tools: tools,
             stopWhen: stepCountIs(5),
             system: `
@@ -482,30 +498,36 @@ const agentVercel = async (req, res) => {
 
                 // 打印 usage 的各项数值
                 printUsage(usage);
+                console.log(vecMessages);
 
                 // 声明消息入库事务
                 const insertMessage = db.prepare('INSERT INTO messages (conversation_id, role, content, token_count, input_tokens, output_tokens, cache_read_tokens) VALUES (?, ?, ?, ?, ?, ?, ?)');
                 const saveMessages = db.transaction((conversation_id, userMessage, aiMessage, usage) => {
                     insertMessage.run(conversation_id, 'user', userMessage, usage.totalTokens, usage.inputTokens, usage.outputTokens, usage.inputTokenDetails.cacheReadTokens);
-                    insertMessage.run(conversation_id, 'assistant', aiMessage, usage.totalTokens, usage.inputTokens, usage.outputTokens, usage.inputTokenDetails.cacheReadTokens);
+                    const result = insertMessage.run(conversation_id, 'assistant', aiMessage, usage.totalTokens, usage.inputTokens, usage.outputTokens, usage.inputTokenDetails.cacheReadTokens);
+
+                    return result.lastInsertRowid;
                 });
 
-                // 生成向量化数据
-                const response = await getEmbedding(event.text);
-
                 // UIMessage入库
+                let message_id;
                 try {
-                    saveMessages(conversation_id, JSON.stringify(newMessage), JSON.stringify(event.responseMessages), usage);
+                    message_id = saveMessages(conversation_id, JSON.stringify(newMessage), JSON.stringify(event.responseMessages), usage);
                 } catch(error) {
                     console.log('消息入库出错', error);
                 }
+
+                // 生成向量化数据，向量化的应该是用户提问，而不是模型回复
+                const response = await getEmbedding(question);
 
                 // 将向量数据存入向量数据库
                 await index.insertItem({
                     vector: response,
                     metadata: {
+                        question,
+                        answer: event.text,
+                        message_id,
                         conversation_id,
-                        text: event.text,
                         source: 'ollama_bge_m3',
                         timestamp: new Date()
                     }

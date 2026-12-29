@@ -2,6 +2,7 @@
 	"type": "module",
 	"dependencies": {
 		"@ai-sdk/alibaba": "^2.0.99",
+		"@ai-sdk/deepseek": "^3.0.105",
 		"@ai-sdk/mcp": "^2.0.112",
 		"@ai-sdk/openai": "^4.0.130",
 		"@langchain/core": "^1.5.4",

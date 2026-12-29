@@ -11,5 +11,5 @@ node_modules/
 *.sqlite
 *.sqlite3
 
-./vectra_db
+/vectra_db/
 server/workspace
